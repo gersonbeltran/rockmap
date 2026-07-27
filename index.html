@@ -1,0 +1,1753 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Rockmap — Escena independiente de Valencia</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
+<style>
+  :root{
+    --paper:#E7E2D3; --paper2:#DFD9C6; --ink:#1A1815;
+    --rust:#B8471F; --rust-dark:#7C2E13; --hazard:#F0B429;
+    --teal:#1F6F6B; --teal-dark:#123F3D; --concrete:#8B8578; --concrete-line:#C9C3B2;
+    --verified:#3D7A4A;
+  }
+  *{box-sizing:border-box;}
+  body{margin:0;background:var(--paper);color:var(--ink);font-family:'Space Mono',monospace;}
+  .wrap{max-width:1080px;margin:0 auto;padding:0 20px 60px;}
+  .hazard-bar{height:14px;width:100%;background:repeating-linear-gradient(135deg, var(--hazard) 0 18px, var(--ink) 18px 36px);}
+
+  header{padding:34px 0 18px;position:relative;}
+  .eyebrow{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--rust-dark);font-weight:700;}
+  h1{font-family:'Anton',sans-serif;font-weight:400;font-size:clamp(40px,7.5vw,76px);letter-spacing:.01em;margin:4px 0 6px;line-height:.95;}
+  h1 span{color:var(--rust);}
+  .tagline{font-size:14px;color:var(--concrete);max-width:560px;line-height:1.6;margin:0;}
+  .stamp{position:absolute;right:0;top:32px;border:2px solid var(--verified);color:var(--verified);padding:6px 10px;font-size:11px;letter-spacing:.08em;text-transform:uppercase;transform:rotate(6deg);font-weight:700;display:none;}
+  @media(min-width:640px){.stamp{display:block;}}
+
+  .mapcard{background:var(--paper2);border:1px solid var(--concrete-line);padding:16px;margin-bottom:22px;}
+  .search-row{display:flex;gap:10px;margin-bottom:12px;}
+  #q{flex:1;font-family:'Space Mono',monospace;font-size:15px;padding:10px 12px;border:1px solid var(--ink);background:var(--paper);color:var(--ink);}
+  #q:focus{outline:2px solid var(--rust);outline-offset:0;}
+
+  .filter-bar{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;gap:10px;flex-wrap:wrap;}
+  .pills{display:flex;flex-wrap:wrap;gap:6px;}
+  .pill{font-family:'Space Mono',monospace;font-size:12px;padding:6px 12px;background:var(--paper);border:1.5px solid var(--concrete);color:var(--ink);cursor:pointer;text-transform:uppercase;letter-spacing:.03em;}
+  .pill:hover{border-color:var(--ink);}
+  .pill.active{background:var(--rust);border-color:var(--ink);color:#fff;font-weight:700;box-shadow:2px 2px 0 var(--ink);}
+  .pill.active::before{content:'✓ ';}
+  .clearbtn{font-family:'Space Mono',monospace;font-size:11px;background:none;border:none;color:var(--rust-dark);text-decoration:underline;cursor:pointer;padding:4px;display:none;}
+  .clearbtn.show{display:inline-block;}
+  .active-note{font-size:11px;color:var(--teal-dark);font-weight:700;margin-bottom:10px;min-height:14px;}
+
+  .map-frame{position:relative;border:1px solid var(--concrete-line);background:var(--paper);overflow:hidden;height:340px;}
+  #leafletMap{width:100%;height:100%;background:var(--paper);}
+  #leafletMap .leaflet-tile-pane{filter:grayscale(35%) sepia(8%) brightness(1.04) contrast(0.96);opacity:.85;}
+  #leafletMap .leaflet-control-zoom a{font-family:'Space Mono',monospace;color:var(--ink);border-color:var(--concrete-line)!important;}
+  #leafletMap .leaflet-control-attribution{font-family:'Space Mono',monospace;font-size:9px;background:rgba(231,226,211,.85)!important;}
+  .map-pin-label{font-family:'Space Mono',monospace;font-size:10px;font-weight:700;color:var(--ink);text-shadow:0 0 3px var(--paper),0 0 3px var(--paper);white-space:nowrap;}
+  .map-pin-count{font-family:'Space Mono',monospace;font-size:10px;font-weight:700;color:#fff;text-align:center;line-height:1;}
+  .popup-venue{font-family:'Space Mono',monospace;}
+  .popup-venue h3{font-family:'Anton',sans-serif;font-weight:400;font-size:18px;margin:0 0 2px;}
+  .popup-venue .addr{font-size:10px;color:var(--concrete);text-transform:uppercase;margin-bottom:6px;}
+  .popup-venue .desc{font-size:11.5px;line-height:1.5;margin:0;}
+  .leaflet-popup-content-wrapper{background:var(--paper2)!important;border-radius:0!important;border:1px solid var(--concrete-line);}
+  .leaflet-popup-tip{background:var(--paper2)!important;}
+  .venue-pin{cursor:pointer;}
+  .venue-count{font-family:'Space Mono',monospace;font-size:10px;fill:#fff;font-weight:700;text-anchor:middle;pointer-events:none;}
+  .hint{position:absolute;left:10px;bottom:10px;font-size:10px;color:var(--concrete);text-transform:uppercase;letter-spacing:.06em;background:var(--paper);padding:3px 6px;border:1px solid var(--concrete-line);pointer-events:none;z-index:400;}
+  .legend{position:absolute;left:10px;top:10px;display:flex;gap:6px;z-index:5;}
+  .legend-btn{display:flex;align-items:center;gap:6px;font-family:'Space Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;background:var(--paper);border:1.5px solid var(--concrete);padding:5px 10px;cursor:pointer;opacity:.45;}
+  .legend-btn.on{opacity:1;box-shadow:2px 2px 0 var(--ink);border-color:var(--ink);}
+  .legend-dot{width:10px;height:10px;border-radius:50%;border:1px solid var(--ink);display:inline-block;}
+  .legend-btn[data-type="sala"] .legend-dot{background:var(--rust);}
+  .legend-btn[data-type="origen"] .legend-dot{background:var(--teal);}
+
+  .venue-info{margin-top:14px;padding:14px;background:var(--paper);border:1px dashed var(--concrete);display:none;position:relative;}
+  .venue-info.show{display:block;}
+  .venue-info h3{font-family:'Anton',sans-serif;font-weight:400;font-size:24px;margin:0 0 2px;}
+  .venue-info .addr{font-size:11px;color:var(--concrete);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;}
+  .venue-info .desc{font-size:12.5px;line-height:1.55;margin:0 0 10px;}
+  .venue-info .closebtn{position:absolute;top:10px;right:10px;background:none;border:1px solid var(--concrete);color:var(--ink);font-family:'Space Mono',monospace;font-size:11px;padding:3px 8px;cursor:pointer;}
+
+  .grid-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:12px;}
+  .grid-head .label{font-size:11px;text-transform:uppercase;letter-spacing:.1em;color:var(--concrete);font-weight:700;}
+  .grid{display:grid;grid-template-columns:1fr;gap:14px;}
+  @media(min-width:640px){.grid{grid-template-columns:1fr 1fr;}}
+
+  .card{background:var(--paper2);border:1px solid var(--concrete-line);padding:16px;position:relative;transform:rotate(var(--r,0deg));}
+  .card::before{content:'';position:absolute;top:-6px;left:16px;width:20px;height:12px;background:repeating-linear-gradient(135deg, var(--hazard) 0 5px, var(--ink) 5px 10px);opacity:.85;}
+  .verified-badge{position:absolute;top:10px;right:10px;font-size:9px;color:var(--verified);border:1px solid var(--verified);padding:2px 6px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;}
+  .card h3{font-family:'Anton',sans-serif;font-weight:400;font-size:21px;margin:6px 0 4px;letter-spacing:.01em;padding-right:70px;}
+  .card .meta{font-size:11px;color:var(--concrete);text-transform:uppercase;letter-spacing:.05em;margin-bottom:8px;}
+  .card .meta b{color:var(--rust-dark);}
+  .tags{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px;}
+  .tag{font-size:10px;padding:3px 7px;background:var(--teal);color:#EAF3F2;text-transform:uppercase;letter-spacing:.04em;font-weight:700;}
+  .bio{font-size:12.5px;line-height:1.55;color:var(--ink);margin:0 0 10px;}
+  .lastshow{font-size:11px;color:var(--concrete);border-top:1px dashed var(--concrete-line);padding-top:8px;margin-bottom:10px;}
+  .lastshow b{color:var(--ink);}
+  .links{display:flex;gap:8px;flex-wrap:wrap;}
+  .linkbtn{font-size:10px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;padding:4px 9px;border:1px solid var(--ink);color:var(--ink);text-decoration:none;background:var(--paper);}
+  .linkbtn:hover{background:var(--ink);color:var(--paper2);}
+
+  .empty{grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--concrete);font-size:13px;}
+  .note{margin-top:26px;padding:14px 16px;background:var(--paper2);border-left:4px solid var(--hazard);font-size:12px;color:var(--concrete);line-height:1.6;}
+  .note b{color:var(--ink);}
+  footer{margin-top:30px;font-size:11px;color:var(--concrete);text-align:center;letter-spacing:.04em;}
+
+  .community-badge{position:absolute;top:10px;right:10px;font-size:9px;color:var(--teal-dark);border:1px solid var(--teal);padding:2px 6px;text-transform:uppercase;letter-spacing:.05em;font-weight:700;}
+
+  .toolbar{display:flex;flex-wrap:wrap;gap:10px;justify-content:space-between;align-items:center;margin:22px 0 12px;}
+  .toolbar-btns{display:flex;gap:8px;flex-wrap:wrap;}
+  .bigbtn{font-family:'Space Mono',monospace;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:9px 16px;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;}
+  .bigbtn:hover{background:var(--ink);color:var(--paper);}
+  .bigbtn.primary{background:var(--rust);border-color:var(--rust);color:#fff;}
+  .bigbtn.primary:hover{background:var(--rust-dark);border-color:var(--rust-dark);}
+  .exportbtns{display:flex;gap:6px;flex-wrap:wrap;}
+  .exportbtns button{font-family:'Space Mono',monospace;font-size:11px;padding:6px 11px;border:1px solid var(--concrete);background:var(--paper2);color:var(--ink);cursor:pointer;text-transform:uppercase;letter-spacing:.03em;}
+  .exportbtns button:hover{border-color:var(--ink);background:var(--paper);}
+
+  .modal-overlay{position:fixed;inset:0;background:rgba(26,24,21,.6);display:none;align-items:center;justify-content:center;z-index:1000;padding:16px;}
+  .modal-overlay.show{display:flex;}
+  .modal-box{background:var(--paper);border:1px solid var(--ink);max-width:480px;width:100%;max-height:88vh;overflow-y:auto;padding:22px;position:relative;}
+  .modal-box h2{font-family:'Anton',sans-serif;font-weight:400;font-size:26px;margin:0 0 4px;}
+  .modal-box .sub{font-size:12px;color:var(--concrete);margin-bottom:16px;line-height:1.5;}
+  .modal-close{position:absolute;top:14px;right:14px;background:none;border:1px solid var(--concrete);color:var(--ink);font-family:'Space Mono',monospace;font-size:11px;padding:3px 8px;cursor:pointer;}
+  .field{margin-bottom:12px;}
+  .field label{display:block;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--concrete);font-weight:700;margin-bottom:4px;}
+  .field input,.field textarea,.field select{width:100%;font-family:'Space Mono',monospace;font-size:13px;padding:8px 10px;border:1px solid var(--concrete);background:#fff;color:var(--ink);}
+  .field input:focus,.field textarea:focus,.field select:focus{outline:2px solid var(--rust);border-color:var(--rust);}
+  .field textarea{resize:vertical;min-height:64px;}
+  .field .hint2{font-size:10px;color:var(--concrete);margin-top:3px;}
+  .form-msg{font-size:12px;padding:8px 10px;margin-bottom:10px;display:none;}
+  .form-msg.show{display:block;}
+  .form-msg.ok{background:#E4EFE6;color:var(--verified);border:1px solid var(--verified);}
+  .form-msg.err{background:#F5E4DE;color:var(--rust-dark);border:1px solid var(--rust);}
+  .submitbtn{width:100%;padding:11px;font-family:'Space Mono',monospace;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;background:var(--rust);border:1.5px solid var(--rust);color:#fff;cursor:pointer;}
+  .submitbtn:hover{background:var(--rust-dark);}
+  .submitbtn:disabled{opacity:.5;cursor:default;}
+  .admin-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-bottom:1px dashed var(--concrete-line);font-size:12px;}
+  .admin-row .arow-name{font-weight:700;}
+  .admin-row .arow-meta{font-size:10px;color:var(--concrete);text-transform:uppercase;}
+  .admin-row button{font-family:'Space Mono',monospace;font-size:10px;padding:4px 8px;border:1px solid var(--rust);background:var(--paper);color:var(--rust-dark);cursor:pointer;text-transform:uppercase;white-space:nowrap;}
+  .admin-row button:hover{background:var(--rust);color:#fff;}
+  .admin-empty{font-size:12px;color:var(--concrete);padding:10px 0;}
+</style>
+</head>
+<body>
+<div class="hazard-bar"></div>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">Directorio en directo · Escena independiente · Valencia</div>
+    <h1>ROCK<span>MAP</span></h1>
+    <p class="tagline">Bandas valencianas verificadas una a una: origen real, enlaces reales a Bandcamp/Instagram. Toca un punto del mapa para ver qué suena allí.</p>
+    <div class="stamp">✓ Solo verificadas</div>
+  </header>
+
+  <div class="mapcard">
+    <div class="search-row">
+      <input id="q" type="text" placeholder="Buscar banda, zona, estilo…">
+    </div>
+    <div class="filter-bar">
+      <div class="pills" id="styleFilters"></div>
+      <button class="clearbtn" id="clearFilters">Quitar filtros</button>
+    </div>
+    <div class="active-note" id="activeNote"></div>
+
+    <div class="map-frame" id="mapFrame">
+      <div class="legend">
+        <button type="button" class="legend-btn on" data-type="sala"><span class="legend-dot"></span>Salas</button>
+        <button type="button" class="legend-btn on" data-type="origen"><span class="legend-dot"></span>Orígenes</button>
+      </div>
+      <div id="leafletMap"></div>
+      <div class="hint">Arrastra para mover · toca un punto</div>
+    </div>
+
+    <div class="venue-info" id="venueInfo">
+      <button class="closebtn" id="closeVenue">Cerrar ✕</button>
+      <h3 id="viName"></h3>
+      <div class="addr" id="viAddr"></div>
+      <p class="desc" id="viDesc"></p>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <button class="bigbtn primary" id="openFormBtn">+ Añade tu banda</button>
+  </div>
+
+  <div class="grid-head">
+    <div class="label" id="gridLabel">Todas las bandas</div>
+    <div class="label" id="count"></div>
+  </div>
+  <div class="grid" id="cards"></div>
+  <div class="empty" id="emptyMsg" style="display:none;">No hay bandas que encajen con esos filtros. Prueba a quitar alguno.</div>
+
+  <div class="note">
+    <b>Metodología de esta versión:</b> cada banda de este piloto se ha verificado individualmente (Bandcamp, Instagram, prensa musical o web de sala) para confirmar que es realmente valenciana y que el enlace funciona de verdad. Por el camino descartamos varias que habíamos metido en versiones anteriores por error de homonimia o de origen — por ejemplo, "Doble Esfera", "Cuatro Pesos de Propina" (Murcia/Uruguay) y "Varry Brava" (murciana, solo cabeza de cartel invitada). <b>Aviso sobre vigencia:</b> las bandas de concursos antiguos (Sona la Dipu, ediciones 2013-2018) están confirmadas como valencianas en su momento, pero no hemos verificado si siguen activas en 2025-2026 — su origen del dato aparece en "Último dato confirmado" de cada ficha para que puedas valorarlo. <b>Bandas de la comunidad:</b> las fichas con la etiqueta "Comunidad" las ha añadido directamente el propio grupo desde el formulario, sin pasar por nuestra verificación — se muestran igual en el mapa pero con esa distinción visual.
+  </div>
+
+  <footer>ROCKMAP — piloto de exploración, no producto final · <a href="#" id="openAdminBtn" style="color:inherit;">Admin</a></footer>
+</div>
+
+<div class="modal-overlay" id="adminOverlay">
+  <div class="modal-box">
+    <button class="modal-close" id="closeAdminBtn">Cerrar ✕</button>
+    <h2>Panel de admin</h2>
+    <p class="sub" id="adminSub">Solo el titular del mapa puede exportar datos y borrar bandas de la comunidad.</p>
+
+    <div id="adminLoggedOut">
+      <button class="submitbtn" id="googleLoginBtn">Iniciar sesión con Google</button>
+    </div>
+
+    <div id="adminLoggedIn" style="display:none;">
+      <div class="form-msg ok show" id="adminWho" style="margin-bottom:16px;"></div>
+      <button class="bigbtn" id="googleLogoutBtn" style="width:100%;margin-bottom:18px;">Cerrar sesión</button>
+
+      <div class="filter-label" style="margin-bottom:8px;">Exportar vista actual</div>
+      <div class="exportbtns" style="margin-bottom:20px;">
+        <button id="exportCsv">CSV</button>
+        <button id="exportGeojson">GeoJSON</button>
+        <button id="exportKml">KML</button>
+      </div>
+
+      <div class="filter-label" style="margin-bottom:8px;">Bandas de la comunidad (<span id="adminCount">0</span>)</div>
+      <div id="adminList"></div>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="formOverlay">
+  <div class="modal-box">
+    <button class="modal-close" id="closeFormBtn">Cerrar ✕</button>
+    <h2>Añade tu banda</h2>
+    <p class="sub">Aparecerás directamente en el mapa. Solo pedimos lo esencial — tú controlas qué enlaces mostrar.</p>
+    <div class="form-msg" id="formMsg"></div>
+    <form id="bandForm">
+      <div class="field">
+        <label for="fName">Nombre de la banda *</label>
+        <input type="text" id="fName" required maxlength="80">
+      </div>
+      <div class="field">
+        <label for="fMunicipio">Municipio o barrio *</label>
+        <input type="text" id="fMunicipio" required maxlength="60" placeholder="Ej: Xirivella, Benimaclet, Alzira…">
+        <div class="hint2">Si no reconocemos el nombre exacto, se ubicará en un punto genérico de la Comunitat Valenciana.</div>
+      </div>
+      <div class="field">
+        <label for="fEstilo">Estilo *</label>
+        <input type="text" id="fEstilo" required maxlength="60" placeholder="Ej: Punk, Indie, Stoner…">
+      </div>
+      <div class="field">
+        <label for="fDesc">Descripción breve *</label>
+        <textarea id="fDesc" required maxlength="300" placeholder="2-3 frases sobre la banda"></textarea>
+      </div>
+      <div class="field">
+        <label for="fLinks">Enlaces (uno por línea, opcional)</label>
+        <textarea id="fLinks" placeholder="Instagram: https://instagram.com/tubanda
+Bandcamp: https://tubanda.bandcamp.com"></textarea>
+        <div class="hint2">Formato: Etiqueta: URL — una línea por enlace.</div>
+      </div>
+      <button type="submit" class="submitbtn" id="submitBtn">Publicar en el mapa</button>
+    </form>
+  </div>
+</div>
+
+<script>
+const venues = [
+  {id:'loco', name:'Loco Club', addr:'C/ Erudit Orellana 12 · Centro / Ensanche', lat:39.4736, lng:-0.3775, type:'sala',
+   desc:'Pilar del directo en Valencia: rock, blues, soul e indie en formato íntimo.'},
+  {id:'vlc', name:'Valencia (ciudad)', addr:'Origen sin barrio confirmado', lat:39.4699, lng:-0.3763, type:'origen',
+   desc:'Bandas confirmadas como valencianas, pero sin barrio/municipio concreto publicado en ninguna fuente.'},
+  {id:'hrc', name:'Hard Rock Cafe Valencia', addr:'Sede de "Panorama Cultureta"', lat:39.4668, lng:-0.3765, type:'sala',
+   desc:'Cada jueves acoge "Panorama Cultureta", showcase semanal de 3 bandas locales en directo, entrada libre.'},
+  {id:'origen-mislata', name:'Mislata', addr:'Municipio de origen', lat:39.4739, lng:-0.4463, type:'origen',
+   desc:'Municipio del área metropolitana de Valencia, origen confirmado de Zarpa.'},
+  {id:'origen-benicalap', name:'Benicalap', addr:'Barrio de origen', lat:39.4870, lng:-0.3937, type:'origen',
+   desc:'Barrio norte de Valencia, origen confirmado de Sin Propina.'},
+  {id:'origen-patraix', name:'Patraix', addr:'Barrio de origen', lat:39.4586, lng:-0.4025, type:'origen',
+   desc:'Barrio suroeste de Valencia, origen confirmado de The Great Travelin\' Band.'},
+  {id:'origen-algemesi', name:'Algemesí', addr:'Municipio de origen · Ribera Alta', lat:39.1907, lng:-0.4370, type:'origen',
+   desc:'Municipio de la Ribera Alta, origen confirmado de Stereozone.'},
+  {id:'origen-moncada', name:'Moncada', addr:'Municipio de origen · L\'Horta Nord', lat:39.5560, lng:-0.4130, type:'origen',
+   desc:'Municipio de l\'Horta Nord, origen confirmado de X-Fanekaes.'},
+  {id:'malva', name:'Radio Malva 104.9fm', addr:'C/ Barraca 57 · Canyamelar-Cabanyal', lat:39.4676, lng:-0.3277, type:'sala',
+   desc:'Radio comunitaria del Cabanyal, sede original de "Panorama Cultureta" antes de su etapa en el Hard Rock Cafe. Archivo de más de 200 programas con artistas emergentes valencianos.'},
+  {id:'rockcity', name:'Rock City', addr:'Almàssera · L\'Horta Nord', lat:39.5106, lng:-0.3506, type:'sala',
+   desc:'Sala de referencia para heavy, punk y rock de raíz en Valencia, con agenda casi semanal confirmada en su propia web para 2026.'},
+  {id:'jerusalem', name:'Jerusalem Club', addr:'Zona universitaria · antiguo cine Jerusalem', lat:39.4800, lng:-0.3600, type:'sala',
+   desc:'Histórico cine reconvertido en sala de conciertos, según Valencia Music Map.'},
+  {id:'peterrock', name:'Peter Rock Club', addr:'Ruzafa y Ensanche', lat:39.4630, lng:-0.3760, type:'sala',
+   desc:'Una de las casas del rock en València, parte del espacio cultural de música en directo de la Comunitat Valenciana, según Valencia Music Map.'},
+  {id:'radiocity', name:'Radio City', addr:'C/ Santa Teresa 19 · Centro histórico', lat:39.4750, lng:-0.3770, type:'sala',
+   desc:'Sala con fuerte peso en el centro histórico de la ciudad, según Valencia Music Map.'},
+  {id:'espaioctubre', name:'Espai Octubre Concerts', addr:'Centro · Acción Cultural del País Valenciano', lat:39.4745, lng:-0.3780, type:'sala',
+   desc:'Sala impulsada por Acción Cultural del País Valenciano y la Institució Cívica Joan Fuster, abierta en 2006.'},
+  {id:'hops', name:'The Hops', addr:'C/ Beato Nicolás Factor 32 · Patraix', lat:39.4600, lng:-0.4010, type:'sala',
+   desc:'Pub cervecero de Patraix con música en directo, jams y eventos culturales semanales.'},
+  {id:'finnegans', name:'Finnegans of Dublin', addr:'Plaza de la Reina 19 · Ciutat Vella', lat:39.4746, lng:-0.3757, type:'sala',
+   desc:'Pub irlandés desde los 90 en pleno centro histórico; música en directo viernes y sábado (rock, blues, acústico, soul).'},
+  {id:'asesino', name:'El Asesino', addr:'Plaza del Cedro 1 · Algirós', lat:39.4770, lng:-0.3540, type:'sala',
+   desc:'Templo del rock valenciano desde 1983/84; conciertos de rock, punk y metal cada fin de semana.'},
+  {id:'cex', name:'Centro Excursionista (CEX)', addr:'C/ Marqués de Zenete 4 · Arrancapins', lat:39.4695, lng:-0.3880, type:'sala',
+   desc:'Sala de conciertos y club indie desde 2019, aforo ~100; jam sessions los jueves.'},
+  {id:'kafcafe', name:'KafCafé', addr:'Benimaclet', lat:39.4870, lng:-0.3670, type:'sala',
+   desc:'Cafetería literaria y espacio cultural de Benimaclet con conciertos habituales.'},
+  {id:'volander', name:'Café Pub El Volander', addr:'Valencia', lat:39.4770, lng:-0.3330, type:'sala',
+   desc:'Café-pub con agenda activa de conciertos en directo.'},
+  {id:'vivers', name:'Nits de Vivers', addr:'Jardines de Viveros', lat:39.4770, lng:-0.3760, type:'sala',
+   desc:'Ciclo de conciertos de verano en los Jardines de Viveros, con programación de géneros diversos.'},
+  {id:'pergola', name:'Els Concerts de la Pèrgola', addr:'Valencia', lat:39.4735, lng:-0.3745, type:'sala',
+   desc:'Ciclo de conciertos con nombres de peso de la música en castellano y catalán.'},
+  {id:'rockmuseum', name:'Rock Museum', addr:'C/ Sèquia del Segon Braç 58 · Massanassa', lat:39.4104, lng:-0.3876, type:'sala',
+   desc:'Bar musical de Massanassa con directos los viernes, sábados y vísperas de festivo.'},
+  {id:'caliza', name:'Caliza Pool Bar', addr:'Av. Ojos Negros 72 · Puerto de Sagunto', lat:39.6440, lng:-0.2160, type:'sala',
+   desc:'Bar-piscina con eventos musicales en Puerto de Sagunto.'},
+  {id:'fantastic', name:'Sala Fantastic', addr:"L'Eliana", lat:39.5470, lng:-0.5090, type:'sala',
+   desc:"Sala de conciertos de L'Eliana, en el área metropolitana de Valencia."},
+  {id:'tulsa', name:'Tulsa Café', addr:'C/ Juan Giner 11 · Benimaclet', lat:39.4850, lng:-0.3650, type:'sala',
+   desc:'Bar-café de Benimaclet con casi 25 años de historia, referente de conciertos acústicos e íntimos con protagonistas de la escena local.'},
+];
+
+// ========================================================================
+// CONFIGURACIÓN DE FIREBASE — rellena esto con tus datos antes de publicar
+// ========================================================================
+// 1. Ve a https://console.firebase.google.com/ y crea un proyecto gratis
+// 2. Dentro del proyecto: "Compilación" > "Firestore Database" > "Crear base de datos"
+//    (modo producción; luego en "Reglas" pega esto para permitir lectura pública
+//    y escritura solo de creación, sin poder editar/borrar ajenas):
+//      rules_version = '2';
+//      service cloud.firestore {
+//        match /databases/{database}/documents {
+//          match /bandas_comunidad/{doc} {
+//            allow read: if true;
+//            allow create: if true;
+//            allow update, delete: if false;
+//          }
+//        }
+//      }
+// 3. En "Configuración del proyecto" > "Tus apps" > icono web (</>) > registra la app
+// 4. Copia el objeto firebaseConfig que te da y pégalo aquí abajo:
+const firebaseConfig = {
+  apiKey: "AIzaSyA8QXr4v-qhlHomRIunLac2u7bXrtecmnw",
+  authDomain: "rockmap-6cf74.firebaseapp.com",
+  projectId: "rockmap-6cf74",
+  storageBucket: "rockmap-6cf74.firebasestorage.app",
+  messagingSenderId: "928419738356",
+  appId: "1:928419738356:web:e274e7c2acf2d46c4a24a1"
+};
+let db = null, auth = null;
+const ADMIN_EMAIL = 'gerson.beltran@gmail.com';
+try{
+  if(firebaseConfig.apiKey !== 'TU_API_KEY'){
+    firebase.initializeApp(firebaseConfig);
+    db = firebase.firestore();
+    auth = firebase.auth();
+  }
+}catch(e){ console.warn('Firebase no configurado todavía:', e); }
+
+// Diccionario de municipios/barrios de la Comunitat Valenciana con coordenadas aproximadas.
+// Si el municipio que escribe alguien no está aquí, se ubica en un punto genérico.
+const municipios = {
+  'valencia':[39.4699,-0.3763], 'mislata':[39.4739,-0.4463], 'benicalap':[39.4870,-0.3937],
+  'patraix':[39.4586,-0.4025], 'algemesi':[39.1907,-0.4370], 'moncada':[39.5560,-0.4130],
+  'xirivella':[39.4650,-0.4280], 'aldaia':[39.4693,-0.4536], 'alaquas':[39.4658,-0.4653],
+  'quart de poblet':[39.4735,-0.4587], 'manises':[39.4894,-0.4592], 'paterna':[39.5027,-0.4409],
+  'burjassot':[39.5079,-0.4108], 'godella':[39.5175,-0.3969], 'rocafort':[39.5225,-0.3963],
+  'benimamet':[39.4930,-0.4210], 'alboraya':[39.4939,-0.3535], 'almassera':[39.5106,-0.3506],
+  'meliana':[39.5153,-0.3480], 'tavernes blanques':[39.5000,-0.3670], 'bonrepos i mirambell':[39.5230,-0.3690],
+  'vinalesa':[39.5330,-0.3800], 'foios':[39.5240,-0.3600], 'albalat dels sorells':[39.5380,-0.3620],
+  'massamagrell':[39.5570,-0.3390], 'puçol':[39.6060,-0.3140], 'puig':[39.6350,-0.3080],
+  'sagunto':[39.6790,-0.2770], 'puerto de sagunto':[39.6440,-0.2160], 'torrent':[39.4370,-0.4650],
+  'picassent':[39.3900,-0.4630], 'catarroja':[39.4020,-0.4030], 'massanassa':[39.4104,-0.3876],
+  'alfafar':[39.4260,-0.3900], 'sedavi':[39.4210,-0.3900], 'benetusser':[39.4180,-0.3920],
+  'paiporta':[39.4270,-0.4160], 'silla':[39.3660,-0.4110], 'alginet':[39.2620,-0.4680],
+  'carlet':[39.2280,-0.5240], 'l\'alcudia':[39.1930,-0.5090], 'l\'eliana':[39.5470,-0.5090],
+  'ribarroja del turia':[39.5350,-0.5320], 'riba-roja de turia':[39.5350,-0.5320],
+  'la pobla de vallbona':[39.5760,-0.5580], 'betera':[39.5920,-0.4560], 'sant antoni de benageber':[39.5750,-0.4700],
+  'alfara del patriarca':[39.5350,-0.4020], 'moncofa':[39.7930,-0.1520], 'xativa':[39.0000,-0.5170],
+  'ontinyent':[38.8220,-0.6070], 'gandia':[38.9680,-0.1810], 'cullera':[39.1650,-0.2510],
+  'sueca':[39.2050,-0.3110], 'requena':[39.4880,-1.0980], 'utiel':[39.5670,-1.2050],
+  'liria':[39.6270,-0.5960], 'llíria':[39.6270,-0.5960], 'benaguasil':[39.6110,-0.5300],
+  'ademuz':[39.9520,-1.2870], 'chiva':[39.4680,-0.7180], 'cheste':[39.4870,-0.6960],
+  'xest':[39.4870,-0.6960]
+};
+function normalizeMunicipio(s){
+  return (s||'').toLowerCase().trim()
+    .normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+    .replace(/^l'/,'').replace(/\s+/g,' ');
+}
+function geocodeMunicipio(name){
+  const key = normalizeMunicipio(name);
+  for(const k in municipios){
+    if(normalizeMunicipio(k) === key) return municipios[k];
+  }
+  return null;
+}
+
+function escapeHtml(s){
+  const d = document.createElement('div');
+  d.textContent = s || '';
+  return d.innerHTML;
+}
+
+const bands = [
+  {name:'Zarpa', styles:['Heavy','Metal'], venue:'origen-mislata', verified:true,
+   bio:'Pioneros del heavy metal español, formados en 1977 en Mislata. Más de una decena de discos; el último, "999" (2023), grabado en Fireworks Estudios (Masanassa, Valencia).',
+   last:'2023 · álbum "999"',
+   links:[{label:'Instagram', url:'https://www.instagram.com/zarpa_oficial/'}]},
+  {name:'Star Trip', styles:['Power pop'], venue:'loco', verified:true,
+   bio:'Cuarteto valenciano de power pop influido por Teenage Fanclub y Big Star. Su local de ensayo quedó destrozado por la DANA de 2024 mientras presentaban su disco.',
+   last:'2024 · álbum "Velocidad" (Pretty Olivia Records)',
+   links:[{label:'Bandcamp', url:'https://startrip.bandcamp.com/releases'}]},
+  {name:'The Great Travelin\' Band', styles:['Punk','Power pop'], venue:'origen-patraix', verified:true,
+   bio:'Banda de Patraix activa desde 2002, entre el punk y el power pop con ecos de Television y Wedding Present. Presentaron su EP "That Corner" en el Black Note Club.',
+   last:'2024 · EP "That Corner"',
+   links:[{label:'Instagram', url:'https://www.instagram.com/thegreattravelinband/'},{label:'Bandcamp', url:'https://travelins.bandcamp.com'}]},
+  {name:'Sin Propina', styles:['Rock','Urbano'], venue:'origen-benicalap', verified:true,
+   bio:'Grupo de rock urbano de Benicalap (Valencia), liderado por el ex-cantante de Transfer. Editan disco cada pocos años; el último, "Sigue Bailando".',
+   last:'2021 · álbum "Sigue Bailando"',
+   links:[{label:'Instagram', url:'https://www.instagram.com/sinpropinarock/'},{label:'Bandcamp', url:'https://sinpropinarock.bandcamp.com'}]},
+  {name:'Corazones Eléctricos', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Trío de rock valenciano formado en 2016 por Pau Monteagudo. Tres discos: "Corazones Eléctricos" (2017), "Arte y Oficio" (2019) y "De amor y rabia" (2023).',
+   last:'2023 · álbum "De amor y rabia"',
+   links:[{label:'Bandcamp', url:'https://corazoneselectricos.bandcamp.com'}]},
+  {name:'Finale', styles:['Punk'], venue:'vlc', verified:true,
+   bio:'Banda de punk de Valencia formada por Oliver, Javato, Ximo y Pepet, activa en el circuito underground local.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://finalevlc.bandcamp.com'}]},
+  {name:'Arzua25', styles:['Punk rock'], venue:'vlc', verified:true,
+   bio:'Banda de punk rock de Valencia en la línea de La Polla Records, Reincidentes o Barricada.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://arzua25.bandcamp.com'}]},
+  {name:'Power Balance', styles:['Punk','Post-punk'], venue:'vlc', verified:true,
+   bio:'Punk sin adornos de la escena underground valenciana, editado por el sello local Flexidiscos.',
+   last:'2021 · cassette "Power Balance"',
+   links:[{label:'Bandcamp', url:'https://flexidiscos.bandcamp.com/album/power-balance'}]},
+  {name:'Cobalto', styles:['Rock','Grunge'], venue:'vlc', verified:true,
+   bio:'Rock alternativo con base en el rock progresivo, el grunge y el post-hardcore.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://cobaltomusic.bandcamp.com'}]},
+  {name:'Peranoia', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Banda de rock-fusión independiente valenciana.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://peranoiamusic.bandcamp.com'}]},
+  {name:'AMØR', styles:['Hardcore','Punk'], venue:'vlc', verified:true,
+   bio:'Dúo de hardcore punk formado a finales de 2021, entre el D-beat y el crust.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://amorvlc.bandcamp.com'}]},
+  {name:'Perralobo', styles:['Post-punk','Punk'], venue:'vlc', verified:true,
+   bio:'Banda valenciana formada en 2015, entre el dark wave y el post-punk.',
+   last:'LP "Grita cuando te quemes"',
+   links:[{label:'Bandcamp', url:'https://perralobo.bandcamp.com'}]},
+  {name:'Colisión', styles:['Hardcore','Punk'], venue:'vlc', verified:true,
+   bio:'Hardcore punk hecho por y para mujeres e identidades y sexualidades disidentes.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://colisionhc.bandcamp.com'}]},
+  {name:'Ruïna', styles:['Punk'], venue:'vlc', verified:true,
+   bio:'Banda de punk de Valencia activa en el circuito underground local.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://ruinapunk.bandcamp.com'}]},
+  {name:'garbí', styles:['Rock','Emo'], venue:'vlc', verified:true,
+   bio:'Alt rock / emo / "post-todo" made in Valencia.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://garbi.bandcamp.com'}]},
+  {name:'Santonegro', styles:['Stoner','Rock'], venue:'vlc', verified:true,
+   bio:'Banda de stoner rock formada en 2014, con su primer EP "Derailing".',
+   last:'EP "Derailing"',
+   links:[{label:'Bandcamp', url:'https://santonegro.bandcamp.com/music'}]},
+  {name:'Mamvt', styles:['Surf','Psych'], venue:'vlc', verified:true,
+   bio:'Instrumentales de surf y rock psicodélico made in Valencia.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://mamvt.bandcamp.com'}]},
+  {name:'Innerlands', styles:['Folk','Rock'], venue:'vlc', verified:true,
+   bio:'Grupo de siete músicos que mezcla folk, pop, rock progresivo y raíz celta.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://innerlands-spain.bandcamp.com'}]},
+  {name:'Dûrga', styles:['Post-rock','Metal','Hardcore'], venue:'vlc', verified:true,
+   bio:'Post-rock, metal y hardcore desde Valencia.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://wearedurga.bandcamp.com/music'}]},
+  {name:'Los Radiadores', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Grupo de rock and roll con más de 15 años de trayectoria en Valencia.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://los-radiadores.bandcamp.com'}]},
+  {name:'Herrumbre', styles:['Thrash','Metal'], venue:'vlc', verified:true,
+   bio:'Grupo de thrash/heavy metal de Valencia formado en 1993.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://herrumbre.bandcamp.com'}]},
+  {name:'Black Noise Committee', styles:['Experimental'], venue:'vlc', verified:true,
+   bio:'Proyecto valenciano de sonoridades underground y experimentales.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://blacknoisecommittee.bandcamp.com'}]},
+  {name:'Caramelo', styles:['Pop','Funk'], venue:'vlc', verified:true,
+   bio:'Banda valenciana que danza entre el pop, el funk y el R&B, formada por músicos profesionales en 2020.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://caramelo.bandcamp.com'}]},
+  {name:'Daze of Dawn', styles:['Rock','Alternativo'], venue:'vlc', verified:true,
+   bio:'Banda de rock alternativo retro afincada en Valencia desde 2001, ganadora del certamen Sona la Dipu 2012.',
+   last:'Álbum "Sofa King Cool"',
+   links:[{label:'Bandcamp', url:'http://bit.ly/17cKaYl'}]},
+  {name:'Cuello', styles:['Noise rock','Post-hardcore'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de noise-rock y post-hardcore, con varios discos en el sello BCore Disc, entre ellos "Modo eterno" y "Trae tu cara".',
+   last:'2015 · álbum "Trae tu cara" (BCore Disc)',
+   links:[{label:'Web sello', url:'https://www.musikaze.com/es/musica/asociaciones/tienda.php?cod=8010&cat=4&pag=2'}]},
+  {name:'Juan y La Hormiga', styles:['Folk','Power pop'], venue:'vlc', verified:true,
+   bio:'Proyecto de alt-country y power pop grabado en Valencia, con su disco "València" inspirado en su llegada a la ciudad.',
+   last:'2025 · álbum "València"',
+   links:[{label:'Bandcamp', url:'https://juanylahormiga.bandcamp.com/album/val-ncia'}]},
+  {name:'Stereozone', styles:['Stoner','Metal','Grunge'], venue:'origen-algemesi', verified:true,
+   bio:'Cuarteto de Algemesí (Valencia) formado en 2008. Quince años de trayectoria, cinco álbumes y más de 200 conciertos; su último disco es "Todo Mal".',
+   last:'2024 · álbum "Todo Mal"',
+   links:[{label:'Instagram', url:'https://www.instagram.com/stereozone/'},{label:'Bandcamp', url:'https://stereozone1.bandcamp.com'}]},
+  {name:'Peepshow', styles:['Indie','Rock'], venue:'vlc', verified:true,
+   bio:'Trío valenciano (Uve Martínez, Germán García, Eva Navarro) con más de dos décadas fusionando rock, indie y electrónica. Nuevo disco "Solisombra".',
+   last:'2026 · álbum "Solisombra"',
+   links:[{label:'Reportaje', url:'https://valenciaplaza.com/musica-opera-valencia-comunitat-valenciana/la-banda-valenciana-peepshow-explora-el-folklore-espanol-con-solisombra'}]},
+  {name:'Sienna', styles:['Pop','Indie'], venue:'vlc', verified:true,
+   bio:'Proyecto valenciano de pop alternativo; abrió el escenario principal del festival Love to Rock 2025 en Valencia.',
+   last:'2025 · Love to Rock Festival',
+   links:[{label:'Bandsintown', url:'https://www.bandsintown.com/e/106691032'}]},
+  {name:'Novembre Eléctric', styles:['Rock','Stoner'], venue:'vlc', verified:true,
+   bio:'Banda valenciana que colabora con Stereozone (su cantante Yeray es de Algemesí, como ellos) en el tema "Ayer y hoy".',
+   last:'2024 · colaboración con Stereozone',
+   links:[{label:'Reseña', url:'https://mariskalrock.com/actualidad/critica-de-stereozone-todo-mal/'}]},
+  {name:'APSIDES', styles:['Rock','Alternativo'], venue:'vlc', verified:true,
+   bio:'Rock alternativo de Valencia, con nuevo disco "Nuevos Trazos".',
+   last:'2025 · álbum "Nuevos Trazos"',
+   links:[{label:'Bandcamp', url:'https://apsides.bandcamp.com/music'}]},
+  {name:'El Tio la Careta', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de rock; presentaron trabajo nuevo en la Sala Repvblicca II.',
+   last:'Presentación en Sala Repvblicca II',
+   links:[{label:'Reseña', url:'http://www.rockandlivevalencia.com/'}]},
+  {name:'Rechina', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Banda de Valencia de "rock persuasivo", con su primer trabajo publicado.',
+   last:'Primer trabajo publicado',
+   links:[{label:'Reseña', url:'http://www.rockandlivevalencia.com/'}]},
+  {name:'Unos Verdes', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Barrio 36', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Memorias del Subsuelo', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Extasis', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Neptune Drive', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Ministerio del Caos', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Mistela', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Viriato', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Los Zurdos', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Banda local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Caro Pardiaco', styles:['Rock'], venue:'hrc', verified:true,
+   bio:'Proyecto local que tocó en directo en "Panorama Cultureta" del Hard Rock Cafe Valencia.',
+   last:'Panorama Cultureta · Hard Rock Cafe Valencia',
+   links:[{label:'Podcast', url:'https://www.ivoox.com/en/podcast-panorama-cultureta_sq_f1155381_1.html'}]},
+  {name:'Fatirya', styles:['Punk','Rock'], venue:'vlc', verified:true,
+   bio:'Punk-rock en español con toques oscuros, canciones originales compuestas por los 4 integrantes de la banda.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Agenda', url:'https://au-agenda.com/'}]},
+  {name:'La Fulla', styles:['Rock','Folk'], venue:'rockcity', verified:true,
+   bio:'Fusión de rock con raíz valenciana, letras en valenciano. Concierto confirmado junto a Cuatro Pesos de Propina en la agenda oficial de Rock City.',
+   last:'18 Sep 2026 · Rock City',
+   links:[{label:'Agenda oficial', url:'https://www.rockcity.es/eventos/cuatro-pesos-de-propina-la-fulla-en-valencia-rock-city/'}]},
+  {name:'Cuatro Pesos de Propina (VLC)', styles:['Rock'], venue:'rockcity', verified:true,
+   bio:'Ojo: existe otra banda homónima de Uruguay con Bandcamp propio; esta es la formación que toca en Rock City Valencia según la agenda oficial de la sala.',
+   last:'18 Sep 2026 · Rock City',
+   links:[{label:'Agenda oficial', url:'https://www.rockcity.es/eventos/cuatro-pesos-de-propina-la-fulla-en-valencia-rock-city/'}]},
+  {name:'El Altar Del Holocausto', styles:['Metal','Extremo'], venue:'rockcity', verified:true,
+   bio:'Metal extremo, concierto confirmado en la agenda oficial de Rock City para septiembre de 2026.',
+   last:'19 Sep 2026 · Rock City',
+   links:[{label:'Agenda oficial', url:'https://www.rockcity.es/eventos/el-altar-del-holocausto-en-valencia-rock-city-3/'}]},
+  {name:'Oslo Ovnies', styles:['Indie','Rock'], venue:'rockcity', verified:true,
+   bio:'Indie-rock que comparte cartel con Nuevos Vicios en el ciclo Directos Vibra Mahou de Rock City.',
+   last:'26 Sep 2026 · Rock City',
+   links:[{label:'Agenda oficial', url:'https://www.rockcity.es/eventos/nuevos-vicios-oslo-ovnies-en-valencia-directos-vibra-mahou/'}]},
+  {name:'Hora Zulu', styles:['Rock','Ska'], venue:'rockcity', verified:true,
+   bio:'Rock con aire de ska, concierto confirmado junto a Stereozone en la agenda oficial de Rock City.',
+   last:'2 Oct 2026 · Rock City',
+   links:[{label:'Agenda oficial', url:'https://www.rockcity.es/eventos/hora-zulu-stereozone-en-valencia-rock-city/'}]},
+  {name:'Ecoband', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 337 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 337 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/337-panorama-cultureta-ecoband-betania-loonies-martis-audios-mp3_rf_175894194_1.html'}]},
+  {name:'Betania', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 337 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 337 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/337-panorama-cultureta-ecoband-betania-loonies-martis-audios-mp3_rf_175894194_1.html'}]},
+  {name:'Loonies', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 337 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 337 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/337-panorama-cultureta-ecoband-betania-loonies-martis-audios-mp3_rf_175894194_1.html'}]},
+  {name:'Martis', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 337 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 337 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/337-panorama-cultureta-ecoband-betania-loonies-martis-audios-mp3_rf_175894194_1.html'}]},
+  {name:'Holistiks', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 336 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 336 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/336-panorama-cultureta-the-great-travellin-band-holistiks-audios-mp3_rf_175442512_1.html'}]},
+  {name:'Rotten Weed', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 336 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 336 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/336-panorama-cultureta-the-great-travellin-band-holistiks-audios-mp3_rf_175442512_1.html'}]},
+  {name:'Hotel Nebraska', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 335 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 335 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/335-panorama-cultureta-hotel-nebraska-reudos-pantana-audios-mp3_rf_175022768_1.html'}]},
+  {name:'Reudos', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 335 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 335 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/335-panorama-cultureta-hotel-nebraska-reudos-pantana-audios-mp3_rf_175022768_1.html'}]},
+  {name:'Pantanà', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 335 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 335 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/335-panorama-cultureta-hotel-nebraska-reudos-pantana-audios-mp3_rf_175022768_1.html'}]},
+  {name:'La reina de Espadas', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 334 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 334 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/334-panorama-cultureta-la-reina-espadas-mimosas-audios-mp3_rf_174582763_1.html'}]},
+  {name:'Mimosas', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 334 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 334 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/334-panorama-cultureta-la-reina-espadas-mimosas-audios-mp3_rf_174582763_1.html'}]},
+  {name:'La Liebre', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 334 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 334 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/334-panorama-cultureta-la-reina-espadas-mimosas-audios-mp3_rf_174582763_1.html'}]},
+  {name:'Lanfranco & Jaimefé', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 333 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 333 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/333-panorama-cultureta-lanfranco-jaimefe-ainda-nao-audios-mp3_rf_174178535_1.html'}]},
+  {name:'Ainda Nao', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 333 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 333 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/333-panorama-cultureta-lanfranco-jaimefe-ainda-nao-audios-mp3_rf_174178535_1.html'}]},
+  {name:'Divinos Canallas', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 333 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 333 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/333-panorama-cultureta-lanfranco-jaimefe-ainda-nao-audios-mp3_rf_174178535_1.html'}]},
+  {name:'Henry Lee Schmidt', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 332 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 332 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/332-panorama-cultureta-henry-lee-schmidt-leiathan-sewer-audios-mp3_rf_173775982_1.html'}]},
+  {name:'Leiathan', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 332 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 332 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/332-panorama-cultureta-henry-lee-schmidt-leiathan-sewer-audios-mp3_rf_173775982_1.html'}]},
+  {name:'Sewer', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 332 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 332 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/332-panorama-cultureta-henry-lee-schmidt-leiathan-sewer-audios-mp3_rf_173775982_1.html'}]},
+  {name:'Vulturna', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 331 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 331 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/331-panorama-cultureta-vulturna-love-factory-anais-milan-audios-mp3_rf_173348159_1.html'}]},
+  {name:'Love Factory', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 331 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 331 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/331-panorama-cultureta-vulturna-love-factory-anais-milan-audios-mp3_rf_173348159_1.html'}]},
+  {name:'Anaís Milán', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 331 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 331 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/331-panorama-cultureta-vulturna-love-factory-anais-milan-audios-mp3_rf_173348159_1.html'}]},
+  {name:'Ceshia Ubau', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 330 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 330 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/330-panorama-cultureta-ceshia-ubau-small-engines-seventh-audios-mp3_rf_172916470_1.html'}]},
+  {name:'Small Engines', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 330 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 330 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/330-panorama-cultureta-ceshia-ubau-small-engines-seventh-audios-mp3_rf_172916470_1.html'}]},
+  {name:'Seventh Hell', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 330 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 330 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/330-panorama-cultureta-ceshia-ubau-small-engines-seventh-audios-mp3_rf_172916470_1.html'}]},
+  {name:'Contaminación Acústica', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 329 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 329 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/329-panorama-cultureta-contaminacion-acustica-olas-del-tiempo-audios-mp3_rf_172504664_1.html'}]},
+  {name:'Olas del Tiempo', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 329 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 329 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/329-panorama-cultureta-contaminacion-acustica-olas-del-tiempo-audios-mp3_rf_172504664_1.html'}]},
+  {name:'Pablo Monleón', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 329 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 329 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/329-panorama-cultureta-contaminacion-acustica-olas-del-tiempo-audios-mp3_rf_172504664_1.html'}]},
+  {name:'Luan Riu', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 328 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 328 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/328-panorama-cultureta-luan-riu-lespurna-hay-un-audios-mp3_rf_172081728_1.html'}]},
+  {name:'L\'Espurna', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 328 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 328 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/328-panorama-cultureta-luan-riu-lespurna-hay-un-audios-mp3_rf_172081728_1.html'}]},
+  {name:'Hay un Loco Suelto', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 328 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 328 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/328-panorama-cultureta-luan-riu-lespurna-hay-un-audios-mp3_rf_172081728_1.html'}]},
+  {name:'El Parón', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 327 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 327 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/327-panorama-cultureta-el-paron-malmono-indcntes-audios-mp3_rf_171674321_1.html'}]},
+  {name:'Malmono', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 327 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 327 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/327-panorama-cultureta-el-paron-malmono-indcntes-audios-mp3_rf_171674321_1.html'}]},
+  {name:'INDCNTES', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 327 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 327 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/327-panorama-cultureta-el-paron-malmono-indcntes-audios-mp3_rf_171674321_1.html'}]},
+  {name:'Arturo de Carmen', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 326 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 326 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/326-panorama-cultureta-arturo-carmen-cor-samarok-audios-mp3_rf_170871843_1.html'}]},
+  {name:'Cor', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 326 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 326 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/326-panorama-cultureta-arturo-carmen-cor-samarok-audios-mp3_rf_170871843_1.html'}]},
+  {name:'Samarök', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 326 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 326 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/326-panorama-cultureta-arturo-carmen-cor-samarok-audios-mp3_rf_170871843_1.html'}]},
+  {name:'LB Criminal', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 325 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 325 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/325-panorama-cultureta-lb-criminal-grizzly-lizards-audios-mp3_rf_170073027_1.html'}]},
+  {name:'Grizzly Lizards', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 325 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 325 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/325-panorama-cultureta-lb-criminal-grizzly-lizards-audios-mp3_rf_170073027_1.html'}]},
+  {name:'Still Morris', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 320 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 320 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/320-panorama-cultureta-still-morris-paraban-akra-audios-mp3_rf_167927500_1.html'}]},
+  {name:'Paraban', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 320 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 320 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/320-panorama-cultureta-still-morris-paraban-akra-audios-mp3_rf_167927500_1.html'}]},
+  {name:'Akra', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 320 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 320 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/320-panorama-cultureta-still-morris-paraban-akra-audios-mp3_rf_167927500_1.html'}]},
+  {name:'Linòpia', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 319 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 319 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/319-panorama-cultureta-linopia-the-blues-spreachers-damaca-audios-mp3_rf_167605567_1.html'}]},
+  {name:'The Blues Spreachers', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 319 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 319 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/319-panorama-cultureta-linopia-the-blues-spreachers-damaca-audios-mp3_rf_167605567_1.html'}]},
+  {name:'Damaca', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 319 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 319 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/319-panorama-cultureta-linopia-the-blues-spreachers-damaca-audios-mp3_rf_167605567_1.html'}]},
+  {name:'Encoder', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 318 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 318 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/318-panorama-cultureta-encoder-navajazo-chandal-audios-mp3_rf_167256332_1.html'}]},
+  {name:'Navajazo por un Chándal', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 318 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 318 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/318-panorama-cultureta-encoder-navajazo-chandal-audios-mp3_rf_167256332_1.html'}]},
+  {name:'Razón de Odio', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Banda/artista de la escena emergente valenciana; tocó en directo en el episodio 318 de "Panorama Cultureta" (Hard Rock Cafe Valencia).',
+   last:'Ep. 318 · Panorama Cultureta',
+   links:[{label:'Episodio', url:'https://www.ivoox.com/en/318-panorama-cultureta-encoder-navajazo-chandal-audios-mp3_rf_167256332_1.html'}]},
+  {name:'Yersi Perez', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 223 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 223 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/05/20/223panoramacultureta/'}]},
+  {name:'M.A.P.As', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 223 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 223 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/05/20/223panoramacultureta/'}]},
+  {name:'Paula Peris', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 223 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 223 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/05/20/223panoramacultureta/'}]},
+  {name:'Domos Táctiles', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 222 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 222 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/05/13/222panoramacultureta/'}]},
+  {name:'Los Belushi', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 222 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 222 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/05/13/222panoramacultureta/'}]},
+  {name:'Lucía Buloy', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 222 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 222 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/05/13/222panoramacultureta/'}]},
+  {name:'Salvaje', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 219 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 219 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/04/01/219panoramacultureta/'}]},
+  {name:'Poetas Puestos', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 219 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 219 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/04/01/219panoramacultureta/'}]},
+  {name:'Sociología Animal', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 219 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 219 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/04/01/219panoramacultureta/'}]},
+  {name:'Toni Lozano', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 217 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 217 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/03/05/217panoramacultureta/'}]},
+  {name:'Lluis Vicent', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 217 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 217 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/03/05/217panoramacultureta/'}]},
+  {name:'Reina Roja', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 215 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 215 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/02/18/215panoramacultureta/'}]},
+  {name:'Huracán Romántica', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 215 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 215 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/02/18/215panoramacultureta/'}]},
+  {name:'Sellas', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 215 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 215 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/02/18/215panoramacultureta/'}]},
+  {name:'Eva Betoret', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 214 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 214 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/02/05/214panoramacultureta/'}]},
+  {name:'Sòc Esther', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 214 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 214 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/02/05/214panoramacultureta/'}]},
+  {name:'Battmothra', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 214 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 214 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2022/02/05/214panoramacultureta/'}]},
+  {name:'Ay Trick', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 205 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 205 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/29/205panoramacultureta/'}]},
+  {name:'Dou Dou Nganga', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 205 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 205 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/29/205panoramacultureta/'}]},
+  {name:'Edware Bustos i Rodri Fre', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 204 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 204 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/22/204panoramacultureta/'}]},
+  {name:'Fem Rap & Electronikal Woman Scene', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 204 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 204 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/22/204panoramacultureta/'}]},
+  {name:'Ina Martí', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 203 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 203 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/16/203o-panorama-cultureta-ina-marti-blues-messenger-yung-shiva/'}]},
+  {name:'Blues Messenger', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 203 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 203 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/16/203o-panorama-cultureta-ina-marti-blues-messenger-yung-shiva/'}]},
+  {name:'Yung Shiva', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 203 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 203 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/16/203o-panorama-cultureta-ina-marti-blues-messenger-yung-shiva/'}]},
+  {name:'El Pez Volador', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 202 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 202 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/09/202panoramacultureta/'}]},
+  {name:'Nassim Alcaide', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 202 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 202 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/09/202panoramacultureta/'}]},
+  {name:'Svan Gianz', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 201 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 201 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/01/201panoramacultureta/'}]},
+  {name:'Cova\'L\'sound', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 201 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 201 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/01/201panoramacultureta/'}]},
+  {name:'Fran de Nadie', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 201 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 201 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/01/201panoramacultureta/'}]},
+  {name:'Jan Stavinoha', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 201 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 201 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/10/01/201panoramacultureta/'}]},
+  {name:'Bárbara Gramage', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 200 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 200 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/09/24/200panoramacultureta/'}]},
+  {name:'El sonido de la cigarra', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 200 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 200 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/09/24/200panoramacultureta/'}]},
+  {name:'La Última Zona', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 198 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 198 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/06/18/198panoramacultureta/'}]},
+  {name:'Leya and The Gentleman', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 198 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 198 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/06/18/198panoramacultureta/'}]},
+  {name:'Juanjo Pérez', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 198 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 198 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/06/18/198panoramacultureta/'}]},
+  {name:'Iván Gómez', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 198 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 198 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/06/18/198panoramacultureta/'}]},
+  {name:'Cate', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 196 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 196 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/06/04/196panoramaculturetacatemariagil/'}]},
+  {name:'María Gil', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 196 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 196 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/06/04/196panoramaculturetacatemariagil/'}]},
+  {name:'Robi Bertasi', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 191 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 191 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/04/30/191panoramacultureta/'}]},
+  {name:'Luisma García', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 191 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 191 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/04/30/191panoramacultureta/'}]},
+  {name:'Yuliya Protasova', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 191 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 191 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/04/30/191panoramacultureta/'}]},
+  {name:'X-Fanekaes', styles:['Punk','Folk'], venue:'origen-moncada', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 184 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 184 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/03/06/184panoramacultureta/'}]},
+  {name:'Nós Duo', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 184 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 184 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/03/06/184panoramacultureta/'}]},
+  {name:'Jacob Helps', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 183 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 183 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/02/27/183panoramacultureta/'}]},
+  {name:'Maluks', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 183 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 183 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/02/27/183panoramacultureta/'}]},
+  {name:'Los Whistles', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 182 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 182 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/02/19/182panoramacultureta/'}]},
+  {name:'Los Nodoyunas', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 182 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 182 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/02/19/182panoramacultureta/'}]},
+  {name:'Los Elementos', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 181 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 181 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/01/15/181panoramacultureta/'}]},
+  {name:'Anna Rosselló', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 181 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 181 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/01/15/181panoramacultureta/'}]},
+  {name:'Perdido', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 180 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 180 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2020/12/17/180panoramacultureta/'}]},
+  {name:'Ataxía', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 180 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 180 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2020/12/17/180panoramacultureta/'}]},
+  {name:'Victor Benavides', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; participó en el episodio 180 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 180 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2020/12/17/180panoramacultureta/'}]},
+  {name:'Versonautas', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Proyecto de poesía y música de Ana Sanahuja y Roqui Albero; participaron en el episodio 166 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 166 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2020/02/21/166panoramacultureta/'}]},
+  {name:'Funkinjection', styles:['Funk'], venue:'malva', verified:true,
+   bio:'Banda de funk que participó en el episodio 161 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 161 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2020/01/20/161panoramacultureta/'}]},
+  {name:'Hemisferis', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Banda valenciana recién nacida en el momento de su paso por el episodio 161 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 161 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2020/01/20/161panoramacultureta/'}]},
+  {name:'Pool Jazz', styles:['Jazz'], venue:'malva', verified:true,
+   bio:'Proyecto que participó en el episodio 195 de "Panorama Cultureta" (Radio Malva), con una versión de "Creep" de Radiohead.',
+   last:'Ep. 195 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/05/28/195panoramaculturetapooljazzinvers/'}]},
+  {name:'Invers', styles:['Emergente'], venue:'malva', verified:true,
+   bio:'Proyecto que participó en el episodio 195 de "Panorama Cultureta" (Radio Malva).',
+   last:'Ep. 195 · Panorama Cultureta / Radio Malva',
+   links:[{label:'Episodio', url:'https://radiomalva.org/2021/05/28/195panoramaculturetapooljazzinvers/'}]},
+  {name:'Mireia Vilar', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Badlands', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Holy Paul', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Frida', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'The Vibrowaves', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'The Meridian Response', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'The Saltitos', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Funkiwi\'s', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Metropol', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'La Hora del Té', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Mediterranean Roots', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Lígula', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Delaire', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'5 Th and Pontiac', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Dezervers', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Communique', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'El Regreso', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Banda valenciana finalista/ganadora del concurso de pop-rock "Sona la Dipu" (Diputación de Valencia).',
+   last:'Sona la Dipu',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/tag/sona-la-dipu/'}]},
+  {name:'Fuego Amigo', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Kill The President!', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'L\'Home Brut', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Linqae', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Los Invaders', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Perfumme', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'NUC', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Periferia Norte', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'The Seafood Special', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Tin Robots', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Twise', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Yo Diablo', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Grupo valenciano finalista del concurso "Sona la Dipu" 2018 (Diputación de Valencia).',
+   last:'Sona la Dipu 2018',
+   links:[{label:'Reseña', url:'https://valenciaplaza.com/sona-la-dipu-resuelve-con-bastante-dignidad-su-edicion-expres'}]},
+  {name:'Exile', styles:['Indie','Rock'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de indie rock melódico con ecos de Velvet Underground, Luna, Galaxie 500 y Yo La Tengo; colaboración de Dean Wareham y Britta Phillips en su disco homónimo.',
+   last:'2026 · álbum homónimo "Exile"',
+   links:[{label:'Reseña', url:'https://www.woodyjagger.com/2026/07/24-novedades-discograficas-verano.html'}]},
+  {name:'Diversos', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Sonido actual con raíz en el mejor rock de los 90-2000, energético y con melodías pegadizas.',
+   last:'Dic 2025 · Beat Valencia',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/14-conciertos-destacados-en-la-valencia-prenavidena-de-2025/'}]},
+  {name:'Aurora Roja', styles:['Pop'], venue:'vlc', verified:true,
+   bio:'Proyecto de José Pazos (Futuro Terror) junto a Óscar Mezquita y Paula Guillem; álbum debut de pop melódico.',
+   last:'Dic 2025 · Beat Valencia',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/14-conciertos-destacados-en-la-valencia-prenavidena-de-2025/'}]},
+  {name:'Loretta\'s', styles:['Emergente'], venue:'vlc', verified:true,
+   bio:'Una de las nuevas voces de la música valenciana según Beat Valencia.',
+   last:'Dic 2025 · Beat Valencia',
+   links:[{label:'Reseña', url:'https://beatvalencia.com/14-conciertos-destacados-en-la-valencia-prenavidena-de-2025/'}]},
+  {name:'Little Being & The Venus Uptown Healers', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Grabaron una versión del clásico de Big Star; sello Lucinda Records.',
+   last:'Lucinda Records',
+   links:[{label:'Reseña', url:'https://lucindarecords.com/tag/valencia/'}]},
+  {name:'Emma Get Wild', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Álbum más depurado y artesano con una nueva formación; sello Lucinda Records.',
+   last:'Lucinda Records',
+   links:[{label:'Reseña', url:'https://lucindarecords.com/tag/valencia/'}]},
+  {name:'blood of us', styles:['Doom','Gothic'], venue:'vlc', verified:true,
+   bio:'Banda de doom gothic de Valencia, formada en 2016.',
+   last:'2022 · "here comes the fall"',
+   links:[{label:'Bandcamp', url:'https://bloodofus.bandcamp.com/music'}]},
+  {name:'Moonflower', styles:['Pop','Folk','Rock'], venue:'vlc', verified:true,
+   bio:'Banda de pop folk y rock afincada en Valencia, con dos discos publicados y más de una década de trayectoria.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://moonflower.bandcamp.com/merch'}]},
+  {name:'Fock', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de rock fusionado con rap y hip hop, nacida en 2019-2020. Primer LP "Toma de Tierra" (2023), producido por Enrique Mompó (Opera Magna).',
+   last:'2026 · somosfock.es',
+   links:[{label:'Fuente', url:'https://somosfock.es/'}]},
+  {name:'Los Autogiros', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Power trío valenciano nacido en abril de 2024 en Alboraya; debutan con el LP "Prefiero el rock and roll".',
+   last:'Feb 2026 · LP debut',
+   links:[{label:'Fuente', url:'https://rockthebestmusic.com/2026/02/los-autogiros-debutan-con-prefiero-el-rock-and-roll.html'}]},
+  {name:'Tigre', styles:['Blues rock'], venue:'vlc', verified:true,
+   bio:'Power trío de blues rock en castellano nacido en Valencia en 2018, con ayudas del Institut Valencià de Cultura en 2025.',
+   last:'2025 · ayuda IVC',
+   links:[{label:'Fuente', url:'https://radiocityvalencia.es/artistas/tigre/'}]},
+  {name:'Opera Magna', styles:['Power metal'], venue:'vlc', verified:true,
+   bio:'Banda de power metal formada en Valencia en el año 2000 por Enrique Mompó y Javier Nula.',
+   last:'Activa · Instagram 14K',
+   links:[{label:'Fuente', url:'https://www.instagram.com/operamagnaband/'}]},
+  {name:'Gigatron', styles:['Rock cómico'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de rock humorístico que parodia el heavy metal; vuelta a la actividad desde 2012.',
+   last:'Oct 2025 · tema "Estentor"',
+   links:[{label:'Fuente', url:'https://gigatronoficial.bandcamp.com/track/estentor'}]},
+  {name:'Rosa de Papel', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Grupo de rock and roll, blues rock y rock alternativo de l\'Horta Nord (Valencia), liderado por Daniel Ruiz.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Fuente', url:'https://www.premiosrockvillamadrid.es/grupo/rosa-de-papel/'}]},
+  {name:'Löba Roja', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Banda de la escena de directos valenciana; ha tocado en The Finnegans, The Hops y Rock City (Almàssera) dentro del circuito Stay Alive.',
+   last:'2026 · cartel junto a Los Autogiros',
+   links:[{label:'Bandsintown', url:'https://www.bandsintown.com/es/c/valencia-spain/all-dates/genre/rock'}]},
+  {name:'Ivadobe', styles:['Post-rock'], venue:'vlc', verified:true,
+   bio:'Banda de post-rock instrumental valenciana, formada en Xirivella en 2011.',
+   last:'Circuito underground valenciano',
+   links:[{label:'Bandcamp', url:'https://ivadobe.bandcamp.com/community'}]},
+  {name:'Raúl Blaya', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'26 Jul 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Full Gas', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'19 Jul 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Curial', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'14 Jun 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'L\'Aja', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'7 Jun 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Lux', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'31 May 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Jon Lost', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'10 May 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Ayra', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'26 Abr 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Skapin', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'17 May 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Transeúnte', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'19 Abr 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Aurora', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'8 Mar 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'La Navaja de Ockham', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'22 Feb 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Vegralt', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'15 Feb 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Sergio Puy', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'1 Feb 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Moscow', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'18 Ene 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Deus Irae', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'25 Ene 2026 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Drama', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'25 Ene / 6 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Fran Juan Pareja', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'7 Dic 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Krdiakos', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'30 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Juan Luis Aliño', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'30 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Vagabundo Dichoso', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'2 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Jodete', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'6 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Turno de Noche', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'6 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Emma López', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'9 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Postumcero', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'13 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Entre-picosyflautas', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'13 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Rock Addiction', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'16 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Macarena Piedrahita', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'16 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Marjal Banda', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'20 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Laiaya', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'20 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Autoestop', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'20 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Arcugal y Los Selenitas', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'23 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Seba Musso', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'23 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Rockbender', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'27 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Caja B', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'27 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Cum Laude', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'21 Jun 2026 / 27 Nov 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Òrbita Valentina', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'7 Sep 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Riverside Brothers Band', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'31 Ago 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Kuerpospin', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'27 Jul 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Txus Bixquert', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'13 Jul 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Naked Artist', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'6 Jul 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Ivonne de la R', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'29 Jun 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'Pedri', styles:['Emergente'], venue:'hrc', verified:true,
+   bio:'Artista/banda de la escena emergente valenciana; tocó en directo en "Sonic Sundays" / "Panorama Cultureta" (Hard Rock Cafe Valencia, organiza Emergencia Musical).',
+   last:'29 Jun 2025 · Sonic Sundays',
+   links:[{label:'Instagram', url:'https://www.instagram.com/panoramacultureta/'}]},
+  {name:'melic', styles:['Indie','Rock'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de indie-rock nacida en 2018, formada por músicos experimentados de otras bandas. Primer EP "El ombligo del león".',
+   last:'2023 · EP debut',
+   links:[{label:'Fuente', url:'https://radiocityvalencia.es/artistas/melic/'}]},
+  {name:'Bangoo', styles:['Indie','Rock'], venue:'vlc', verified:true,
+   bio:'Banda valenciana de indie rock formada en 2018 por Robin, Víctor D, Víctor G y Coke; guitarras enérgicas con pianos y sintetizadores.',
+   last:'2023 · álbum debut',
+   links:[{label:'Fuente', url:'https://radiocityvalencia.es/artistas/bangoo-indie-rock-con-sintes-guitarras-valencia/'}]},
+  {name:'Cálmese Señora', styles:['Power pop'], venue:'vlc', verified:true,
+   bio:'Grupo de power pop formado por cuatro chavales valencianos; grabado en Malamute Estudio.',
+   last:'Sencillos + primer álbum',
+   links:[{label:'Fuente', url:'https://radiocityvalencia.es/en/artistas/calmese-senora/'}]},
+  {name:'Carles Giuliani y Líbrida', styles:['Rap'], venue:'vlc', verified:true,
+   bio:'Parte de la escena valenciana de rap con actuación en Matisse Club.',
+   last:'Matisse Club',
+   links:[{label:'Fuente', url:'https://matisseclub.com/eventos/lista/?tribe_event_display=past'}]},
+  {name:'Jaloner', styles:['Rap'], venue:'vlc', verified:true,
+   bio:'Parte de la escena valenciana de rap con actuación en Matisse Club.',
+   last:'Matisse Club',
+   links:[{label:'Fuente', url:'https://matisseclub.com/eventos/lista/?tribe_event_display=past'}]},
+  {name:'Talym Kolor', styles:['Rap'], venue:'vlc', verified:true,
+   bio:'Parte de la escena valenciana de rap con actuación en Matisse Club.',
+   last:'Matisse Club',
+   links:[{label:'Fuente', url:'https://matisseclub.com/eventos/lista/?tribe_event_display=past'}]},
+  {name:'The Groovaloovas', styles:['Soul','Afrobeat'], venue:'tulsa', verified:true,
+   bio:'Banda valenciana que rinde homenaje al legado musical de New Orleans, el afrobeat centroafricano y el soul ácido.',
+   last:'Mar 2024 · 25 aniversario Tulsa Café (16 Toneladas)',
+   links:[{label:'Fuente', url:'https://verlanga.com/valencia/tulsa-cafe-la-piedra-angular-del-barrio-de-benimaclet-cumple-25-anos/'}]},
+];
+
+const styles = [...new Set(bands.flatMap(b=>b.styles))].sort();
+let activeStyle = null, activeVenue = null;
+let visibleTypes = {sala:true, origen:true};
+let userBands = [];
+function allBands(){ return bands.concat(userBands); }
+
+if(!venues.find(v=>v.id==='cv-generic')){
+  venues.push({id:'cv-generic', name:'Comunitat Valenciana', addr:'Municipio sin ubicar automáticamente', lat:39.4699, lng:-0.3763, type:'origen',
+    desc:'Bandas de la comunidad cuyo municipio no reconocemos todavía en nuestro diccionario de ubicaciones.'});
+}
+
+document.querySelectorAll('.legend-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    const t = btn.dataset.type;
+    visibleTypes[t] = !visibleTypes[t];
+    btn.classList.toggle('on', visibleTypes[t]);
+    if(activeVenue){
+      const v = venues.find(v=>v.id===activeVenue);
+      if(v && !visibleTypes[v.type]){ activeVenue = null; }
+    }
+    render();
+  });
+});
+
+const map = L.map('leafletMap', {zoomControl:true, minZoom:9, maxZoom:16}).setView([39.47, -0.38], 12);
+L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+  attribution: '&copy; OpenStreetMap &copy; CARTO',
+  maxZoom: 19
+}).addTo(map);
+const markerLayer = {};
+
+function renderStylePills(){
+  const sf = document.getElementById('styleFilters');
+  sf.innerHTML = styles.map(s=>`<button type="button" class="pill" data-style="${s}">${s}</button>`).join('');
+  sf.querySelectorAll('.pill').forEach(p=>p.addEventListener('click',()=>{
+    activeStyle = activeStyle===p.dataset.style ? null : p.dataset.style;
+    render();
+  }));
+}
+
+function renderMap(){
+  Object.values(markerLayer).forEach(m=>map.removeLayer(m));
+  for(const k in markerLayer) delete markerLayer[k];
+  venues.forEach(v=>{
+    if(!visibleTypes[v.type]) return;
+    const n = allBands().filter(b=>b.venue===v.id).length;
+    if(n===0) return;
+    const r = Math.min(9 + Math.sqrt(n)*6, 34);
+    const matches = allBands().some(b=>b.venue===v.id && matchesFilters(b,true));
+    const color = activeVenue===v.id ? getCssVar('--hazard') : (v.type==='sala' ? getCssVar('--rust') : getCssVar('--teal'));
+    const marker = L.circleMarker([v.lat, v.lng], {
+      radius: r/2.4,
+      color: '#1A1815',
+      weight: 1,
+      fillColor: matches ? color : getCssVar('--concrete-line'),
+      fillOpacity: 0.9
+    }).addTo(map);
+    marker.bindTooltip(`<span class="map-pin-label">${v.name} (${n})</span>`, {permanent:true, direction:'top', offset:[0,-r/2.4], className:'venue-tooltip'});
+    marker.on('click', ()=>{
+      activeVenue = activeVenue===v.id ? null : v.id;
+      showVenueInfo();
+      render();
+    });
+    markerLayer[v.id] = marker;
+  });
+}
+function getCssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
+
+function showVenueInfo(){
+  const box = document.getElementById('venueInfo');
+  if(!activeVenue){ box.classList.remove('show'); return; }
+  const v = venues.find(v=>v.id===activeVenue);
+  document.getElementById('viName').textContent = v.name;
+  document.getElementById('viAddr').textContent = v.addr;
+  document.getElementById('viDesc').textContent = v.desc;
+  box.classList.add('show');
+}
+
+function matchesFilters(b, ignoreVenue){
+  const bVenue = venues.find(v=>v.id===b.venue);
+  if(bVenue && !visibleTypes[bVenue.type]) return false;
+  if(activeStyle && !b.styles.includes(activeStyle)) return false;
+  if(!ignoreVenue && activeVenue && b.venue!==activeVenue) return false;
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  if(q){
+    const venueName = venues.find(v=>v.id===b.venue).name.toLowerCase();
+    const hay = (b.name+' '+b.styles.join(' ')+' '+venueName).toLowerCase();
+    if(!hay.includes(q)) return false;
+  }
+  return true;
+}
+
+function render(){
+  document.querySelectorAll('#styleFilters .pill').forEach(p=>p.classList.toggle('active', p.dataset.style===activeStyle));
+  renderMap();
+  showVenueInfo();
+
+  const bits = [];
+  if(activeStyle) bits.push('estilo: '+activeStyle);
+  if(activeVenue) bits.push('zona: '+venues.find(v=>v.id===activeVenue).name);
+  document.getElementById('activeNote').textContent = bits.length ? 'Filtrando por ' + bits.join(' · ') : '';
+  document.getElementById('clearFilters').classList.toggle('show', bits.length>0);
+
+  const filtered = allBands().filter(b=>matchesFilters(b,false)).sort((a,b)=>a.name.localeCompare(b.name,'es'));
+  document.getElementById('count').textContent = filtered.length + ' banda' + (filtered.length===1?'':'s');
+  document.getElementById('gridLabel').textContent = activeVenue ? venues.find(v=>v.id===activeVenue).name : 'Todas las bandas';
+
+  const cards = document.getElementById('cards');
+  document.getElementById('emptyMsg').style.display = filtered.length ? 'none' : 'block';
+  cards.innerHTML = filtered.map((b,i)=>{
+    const rot = (i%2===0? -0.6 : 0.6);
+    const badge = b.verified ? '<div class="verified-badge">✓ Verificada</div>'
+                : b.community ? '<div class="community-badge">Comunidad</div>' : '';
+    return `<div class="card" style="--r:${rot}deg;">
+      ${badge}
+      <h3>${escapeHtml(b.name)}</h3>
+      <div class="meta">${escapeHtml(venues.find(v=>v.id===b.venue).name)}</div>
+      <div class="tags">${b.styles.map(s=>`<span class="tag">${escapeHtml(s)}</span>`).join('')}</div>
+      <p class="bio">${escapeHtml(b.bio)}</p>
+      <div class="lastshow"><b>Último dato confirmado:</b> ${escapeHtml(b.last)}</div>
+      <div class="links">${b.links.map(l=>`<a class="linkbtn" href="${escapeHtml(l.url)}" target="_blank" rel="noopener">${escapeHtml(l.label)} ↗</a>`).join('')}</div>
+    </div>`;
+  }).join('');
+}
+
+document.getElementById('q').addEventListener('input', render);
+document.getElementById('closeVenue').addEventListener('click', ()=>{ activeVenue=null; render(); });
+document.getElementById('clearFilters').addEventListener('click', ()=>{ activeStyle=null; activeVenue=null; document.getElementById('q').value=''; render(); });
+renderStylePills();
+render();
+
+// ---- Panel de admin: login con Google, exportar, borrar ----
+const adminOverlay = document.getElementById('adminOverlay');
+document.getElementById('openAdminBtn').addEventListener('click', e=>{
+  e.preventDefault();
+  adminOverlay.classList.add('show');
+});
+document.getElementById('closeAdminBtn').addEventListener('click', ()=> adminOverlay.classList.remove('show'));
+adminOverlay.addEventListener('click', e=>{ if(e.target===adminOverlay) adminOverlay.classList.remove('show'); });
+
+function isAdminUser(user){ return !!user && user.email === ADMIN_EMAIL; }
+
+document.getElementById('googleLoginBtn').addEventListener('click', ()=>{
+  if(!auth){ alert('Firebase no está configurado todavía.'); return; }
+  const provider = new firebase.auth.GoogleAuthProvider();
+  auth.signInWithPopup(provider).catch(err=> alert('Error al iniciar sesión: ' + err.message));
+});
+document.getElementById('googleLogoutBtn').addEventListener('click', ()=>{ if(auth) auth.signOut(); });
+
+if(auth){
+  auth.onAuthStateChanged(user=>{
+    const loggedOutBox = document.getElementById('adminLoggedOut');
+    const loggedInBox = document.getElementById('adminLoggedIn');
+    const sub = document.getElementById('adminSub');
+    if(isAdminUser(user)){
+      loggedOutBox.style.display = 'none';
+      loggedInBox.style.display = 'block';
+      sub.textContent = 'Sesión de administrador activa.';
+      document.getElementById('adminWho').textContent = 'Conectado como ' + user.email;
+      renderAdminList();
+    } else if(user){
+      loggedOutBox.style.display = 'block';
+      loggedInBox.style.display = 'none';
+      sub.textContent = 'Esta cuenta (' + user.email + ') no tiene permisos de administrador.';
+      auth.signOut();
+    } else {
+      loggedOutBox.style.display = 'block';
+      loggedInBox.style.display = 'none';
+      sub.textContent = 'Solo el titular del mapa puede exportar datos y borrar bandas de la comunidad.';
+    }
+  });
+}
+
+function renderAdminList(){
+  const list = document.getElementById('adminList');
+  const countEl = document.getElementById('adminCount');
+  if(!list || !auth || !isAdminUser(auth.currentUser)) return;
+  countEl.textContent = userBands.length;
+  if(userBands.length===0){
+    list.innerHTML = '<div class="admin-empty">Todavía no hay bandas enviadas por la comunidad.</div>';
+    return;
+  }
+  list.innerHTML = userBands.map(b=>`
+    <div class="admin-row">
+      <div>
+        <div class="arow-name">${escapeHtml(b.name)}</div>
+        <div class="arow-meta">${escapeHtml(venues.find(v=>v.id===b.venue)?.name || '')} · ${escapeHtml(b.last)}</div>
+      </div>
+      <button data-docid="${b.docId}">Borrar</button>
+    </div>`).join('');
+  list.querySelectorAll('button[data-docid]').forEach(btn=>{
+    btn.addEventListener('click', async ()=>{
+      if(!confirm('¿Borrar esta banda de la base de datos? No se puede deshacer.')) return;
+      btn.disabled = true; btn.textContent = 'Borrando…';
+      try{
+        await db.collection('bandas_comunidad').doc(btn.dataset.docid).delete();
+      }catch(err){
+        alert('Error al borrar: ' + err.message);
+        btn.disabled = false; btn.textContent = 'Borrar';
+      }
+    });
+  });
+}
+
+// ---- Firestore: cargar y escuchar bandas de la comunidad en tiempo real ----
+if(db){
+  db.collection('bandas_comunidad').onSnapshot(snap=>{
+    userBands = [];
+    snap.forEach(doc=>{
+      const d = doc.data();
+      let venueId = d.venue || 'cv-generic';
+      if(venueId!=='cv-generic' && !venues.find(v=>v.id===venueId)){
+        if(d.lat!=null && d.lng!=null){
+          venues.push({id:venueId, name: d.municipio || venueId, addr:'Municipio de origen (comunidad)',
+            lat:d.lat, lng:d.lng, type:'origen',
+            desc:'Origen de bandas añadidas por la comunidad en ' + (d.municipio || venueId) + '.'});
+        } else {
+          venueId = 'cv-generic';
+        }
+      }
+      userBands.push({
+        docId: doc.id, name: d.name, styles: d.styles || ['Comunidad'], venue: venueId,
+        bio: d.bio, last: d.last || 'Enviada por la banda', links: d.links || [],
+        verified:false, community:true
+      });
+    });
+    render();
+    renderAdminList();
+  }, err=>console.warn('Firestore no disponible:', err));
+}
+
+// ---- Formulario: abrir/cerrar ----
+const formOverlay = document.getElementById('formOverlay');
+document.getElementById('openFormBtn').addEventListener('click', ()=>{
+  formOverlay.classList.add('show');
+  document.getElementById('formMsg').classList.remove('show');
+});
+document.getElementById('closeFormBtn').addEventListener('click', ()=> formOverlay.classList.remove('show'));
+formOverlay.addEventListener('click', e=>{ if(e.target===formOverlay) formOverlay.classList.remove('show'); });
+
+document.getElementById('bandForm').addEventListener('submit', async (e)=>{
+  e.preventDefault();
+  const msg = document.getElementById('formMsg');
+  const btn = document.getElementById('submitBtn');
+  msg.className = 'form-msg';
+
+  if(!db){
+    msg.textContent = 'El formulario aún no está conectado a una base de datos (falta configurar Firebase en el código). Contacta con el administrador del mapa.';
+    msg.classList.add('err','show');
+    return;
+  }
+
+  const name = document.getElementById('fName').value.trim();
+  const municipioRaw = document.getElementById('fMunicipio').value.trim();
+  const estilo = document.getElementById('fEstilo').value.trim();
+  const desc = document.getElementById('fDesc').value.trim();
+  const linksRaw = document.getElementById('fLinks').value.trim();
+
+  if(!name || !municipioRaw || !estilo || !desc){
+    msg.textContent = 'Rellena todos los campos obligatorios (*).';
+    msg.classList.add('err','show');
+    return;
+  }
+
+  const coords = geocodeMunicipio(municipioRaw);
+  let venueId;
+  if(coords){
+    venueId = 'user-' + normalizeMunicipio(municipioRaw).replace(/[^a-z0-9]+/g,'-');
+  } else {
+    venueId = 'cv-generic';
+  }
+
+  const links = linksRaw.split('\n').map(line=>{
+    const idx = line.indexOf(':');
+    if(idx===-1) return null;
+    const label = line.slice(0, line.indexOf(':', line.indexOf('http')>-1 ? 0 : idx)).trim() || 'Enlace';
+    const urlMatch = line.match(/https?:\/\/\S+/);
+    if(!urlMatch) return null;
+    const label2 = line.slice(0, line.indexOf(urlMatch[0])).replace(/:\s*$/,'').trim() || 'Enlace';
+    return {label: label2, url: urlMatch[0]};
+  }).filter(Boolean);
+
+  btn.disabled = true; btn.textContent = 'Publicando…';
+  try{
+    await db.collection('bandas_comunidad').add({
+      name, venue: venueId, municipio: municipioRaw,
+      lat: coords ? coords[0] : null, lng: coords ? coords[1] : null,
+      styles: [estilo], bio: desc, links,
+      last: 'Enviada por la banda · ' + new Date().toLocaleDateString('es-ES'),
+      createdAt: firebase.firestore.FieldValue.serverTimestamp()
+    });
+    msg.textContent = '¡Publicada! Ya aparece en el mapa.';
+    msg.classList.add('ok','show');
+    document.getElementById('bandForm').reset();
+    setTimeout(()=> formOverlay.classList.remove('show'), 1400);
+  }catch(err){
+    msg.textContent = 'Error al publicar: ' + err.message;
+    msg.classList.add('err','show');
+  }finally{
+    btn.disabled = false; btn.textContent = 'Publicar en el mapa';
+  }
+});
+
+// ---- Exportar: CSV / GeoJSON / KML de la vista actual (respeta filtros) ----
+function currentExportSet(){
+  return allBands().filter(b=>matchesFilters(b,false)).map(b=>{
+    const v = venues.find(vv=>vv.id===b.venue);
+    return {
+      nombre: b.name, estilo: b.styles.join(' / '), municipio_sala: v ? v.name : '',
+      lat: v ? v.lat : '', lng: v ? v.lng : '', descripcion: b.bio,
+      ultimo_dato: b.last, enlaces: (b.links||[]).map(l=>l.url).join(' | '),
+      verificada: b.verified ? 'si' : (b.community ? 'comunidad' : 'no')
+    };
+  });
+}
+function downloadBlob(content, filename, mime){
+  const blob = new Blob([content], {type: mime});
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+function csvEscape(v){
+  const s = String(v ?? '');
+  return /[",\n]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s;
+}
+document.getElementById('exportCsv').addEventListener('click', ()=>{
+  const rows = currentExportSet();
+  const headers = ['nombre','estilo','municipio_sala','lat','lng','descripcion','ultimo_dato','enlaces','verificada'];
+  const csv = [headers.join(',')].concat(
+    rows.map(r=>headers.map(h=>csvEscape(r[h])).join(','))
+  ).join('\n');
+  downloadBlob('\uFEFF'+csv, 'rockmap.csv', 'text/csv;charset=utf-8');
+});
+document.getElementById('exportGeojson').addEventListener('click', ()=>{
+  const rows = currentExportSet();
+  const geojson = {
+    type: 'FeatureCollection',
+    features: rows.filter(r=>r.lat!=='' && r.lng!=='').map(r=>({
+      type: 'Feature',
+      geometry: {type:'Point', coordinates:[r.lng, r.lat]},
+      properties: {nombre:r.nombre, estilo:r.estilo, municipio_sala:r.municipio_sala,
+        descripcion:r.descripcion, ultimo_dato:r.ultimo_dato, enlaces:r.enlaces, verificada:r.verificada}
+    }))
+  };
+  downloadBlob(JSON.stringify(geojson, null, 2), 'rockmap.geojson', 'application/geo+json');
+});
+document.getElementById('exportKml').addEventListener('click', ()=>{
+  const rows = currentExportSet();
+  const esc = s => String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  const placemarks = rows.filter(r=>r.lat!=='' && r.lng!=='').map(r=>`
+  <Placemark>
+    <name>${esc(r.nombre)}</name>
+    <description>${esc(r.estilo)} — ${esc(r.descripcion)} (${esc(r.ultimo_dato)})</description>
+    <Point><coordinates>${r.lng},${r.lat},0</coordinates></Point>
+  </Placemark>`).join('');
+  const kml = `<?xml version="1.0" encoding="UTF-8"?>
+<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Rockmap</name>${placemarks}
+</Document></kml>`;
+  downloadBlob(kml, 'rockmap.kml', 'application/vnd.google-earth.kml+xml');
+});
+</script>
+</body>
+</html>
