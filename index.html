@@ -7,7 +7,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Anton&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.css">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/MarkerCluster.Default.css">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet.markercluster/1.5.3/leaflet.markercluster.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-auth-compat.js"></script>
@@ -48,7 +51,7 @@
 
   .map-frame{position:relative;border:1px solid var(--concrete-line);background:var(--paper);overflow:hidden;height:340px;}
   #leafletMap{width:100%;height:100%;background:var(--paper);}
-  #leafletMap .leaflet-tile-pane{filter:grayscale(35%) sepia(8%) brightness(1.04) contrast(0.96);opacity:.85;}
+  #leafletMap .leaflet-tile-pane{filter:sepia(12%) saturate(90%);}
   #leafletMap .leaflet-control-zoom a{font-family:'Space Mono',monospace;color:var(--ink);border-color:var(--concrete-line)!important;}
   #leafletMap .leaflet-control-attribution{font-family:'Space Mono',monospace;font-size:9px;background:rgba(231,226,211,.85)!important;}
   .map-pin-label{font-family:'Space Mono',monospace;font-size:10px;font-weight:700;color:var(--ink);text-shadow:0 0 3px var(--paper),0 0 3px var(--paper);white-space:nowrap;}
@@ -62,9 +65,10 @@
   .venue-pin{cursor:pointer;}
   .venue-count{font-family:'Space Mono',monospace;font-size:10px;fill:#fff;font-weight:700;text-anchor:middle;pointer-events:none;}
   .hint{position:absolute;left:10px;bottom:10px;font-size:10px;color:var(--concrete);text-transform:uppercase;letter-spacing:.06em;background:var(--paper);padding:3px 6px;border:1px solid var(--concrete-line);pointer-events:none;z-index:400;}
-  .legend{position:absolute;left:10px;top:10px;display:flex;gap:6px;z-index:5;}
-  .legend-btn{display:flex;align-items:center;gap:6px;font-family:'Space Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;background:var(--paper);border:1.5px solid var(--concrete);padding:5px 10px;cursor:pointer;opacity:.45;}
-  .legend-btn.on{opacity:1;box-shadow:2px 2px 0 var(--ink);border-color:var(--ink);}
+  .cluster-pin{background:var(--rust);color:#fff;border:2px solid var(--ink);border-radius:50%;display:flex;align-items:center;justify-content:center;font-family:'Space Mono',monospace;font-weight:700;box-shadow:2px 2px 0 rgba(0,0,0,.25);}
+  .legend{position:absolute;left:10px;top:10px;display:flex;gap:6px;z-index:1000;}
+  .legend-btn{display:flex;align-items:center;gap:6px;font-family:'Space Mono',monospace;font-size:11px;text-transform:uppercase;letter-spacing:.04em;font-weight:700;background:var(--paper);border:1.5px solid var(--concrete-line);padding:5px 10px;cursor:pointer;color:var(--concrete);box-shadow:0 1px 4px rgba(0,0,0,.15);}
+  .legend-btn.on{color:var(--ink);box-shadow:2px 2px 0 var(--ink);border-color:var(--ink);}
   .legend-dot{width:10px;height:10px;border-radius:50%;border:1px solid var(--ink);display:inline-block;}
   .legend-btn[data-type="sala"] .legend-dot{background:var(--rust);}
   .legend-btn[data-type="origen"] .legend-dot{background:var(--teal);}
@@ -138,6 +142,20 @@
   .admin-row button{font-family:'Space Mono',monospace;font-size:10px;padding:4px 8px;border:1px solid var(--rust);background:var(--paper);color:var(--rust-dark);cursor:pointer;text-transform:uppercase;white-space:nowrap;}
   .admin-row button:hover{background:var(--rust);color:#fff;}
   .admin-empty{font-size:12px;color:var(--concrete);padding:10px 0;}
+
+  .tabs{display:flex;gap:8px;margin:6px 0 20px;}
+  .tabbtn{font-family:'Space Mono',monospace;font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:9px 16px;border:1.5px solid var(--ink);background:var(--paper);color:var(--ink);cursor:pointer;}
+  .tabbtn.active{background:var(--ink);color:var(--paper);}
+  .tabbtn:hover{background:var(--hazard);}
+
+  .event-row{display:flex;gap:14px;align-items:flex-start;background:var(--paper2);border:1px solid var(--concrete-line);padding:14px 16px;margin-bottom:10px;}
+  .event-date{flex:0 0 66px;text-align:center;font-family:'Anton',sans-serif;color:var(--rust);}
+  .event-date .day{font-size:26px;line-height:1;display:block;}
+  .event-date .mon{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--concrete);font-weight:700;}
+  .event-body{flex:1;}
+  .event-body h3{font-family:'Anton',sans-serif;font-weight:400;font-size:18px;margin:0 0 3px;}
+  .event-body .evenue{font-size:11px;color:var(--concrete);text-transform:uppercase;letter-spacing:.05em;margin-bottom:6px;}
+  .event-body a.linkbtn{margin-top:4px;display:inline-block;}
 </style>
 </head>
 <body>
@@ -150,6 +168,12 @@
     <div class="stamp">✓ Solo verificadas</div>
   </header>
 
+  <div class="tabs">
+    <button type="button" class="tabbtn active" id="tabBtnBands">Bandas</button>
+    <button type="button" class="tabbtn" id="tabBtnEvents">Próximos eventos</button>
+  </div>
+
+  <div id="tabBands">
   <div class="mapcard">
     <div class="search-row">
       <input id="q" type="text" placeholder="Buscar banda, zona, estilo…">
@@ -190,6 +214,19 @@
 
   <div class="note">
     <b>Metodología de esta versión:</b> cada banda de este piloto se ha verificado individualmente (Bandcamp, Instagram, prensa musical o web de sala) para confirmar que es realmente valenciana y que el enlace funciona de verdad. Por el camino descartamos varias que habíamos metido en versiones anteriores por error de homonimia o de origen — por ejemplo, "Doble Esfera", "Cuatro Pesos de Propina" (Murcia/Uruguay) y "Varry Brava" (murciana, solo cabeza de cartel invitada). <b>Aviso sobre vigencia:</b> las bandas de concursos antiguos (Sona la Dipu, ediciones 2013-2018) están confirmadas como valencianas en su momento, pero no hemos verificado si siguen activas en 2025-2026 — su origen del dato aparece en "Último dato confirmado" de cada ficha para que puedas valorarlo. <b>Bandas de la comunidad:</b> las fichas con la etiqueta "Comunidad" las ha añadido directamente el propio grupo desde el formulario, sin pasar por nuestra verificación — se muestran igual en el mapa pero con esa distinción visual.
+  </div>
+  </div>
+
+  <div id="tabEvents" style="display:none;">
+    <div class="grid-head">
+      <div class="label">Próximos eventos</div>
+      <div class="label" id="eventsCount"></div>
+    </div>
+    <div id="eventsList"></div>
+    <div class="empty" id="eventsEmpty" style="display:none;">No hay eventos próximos registrados todavía.</div>
+    <div class="note">
+      <b>Cómo se actualiza esto:</b> los eventos de salas con agenda pública (como Rock City) se revisan semanalmente de forma automática. El resto de salas viven sobre todo en Instagram, que no podemos leer automáticamente — si ves un concierto que falta, dínoslo.
+    </div>
   </div>
 
   <footer>ROCKMAP — piloto de exploración, no producto final · <a href="#" id="openAdminBtn" style="color:inherit;">Admin</a></footer>
@@ -311,6 +348,8 @@ const venues = [
    desc:"Sala de conciertos de L'Eliana, en el área metropolitana de Valencia."},
   {id:'tulsa', name:'Tulsa Café', addr:'C/ Juan Giner 11 · Benimaclet', lat:39.4850, lng:-0.3650, type:'sala',
    desc:'Bar-café de Benimaclet con casi 25 años de historia, referente de conciertos acústicos e íntimos con protagonistas de la escena local.'},
+  {id:'blacknote', name:'Black Note Club', addr:'Centro · desde 1993', lat:39.4740, lng:-0.3790, type:'sala',
+   desc:'Club histórico de músicas negras y de raíz — jazz, blues, soul, funk y también rock and roll — con más de 6.000 conciertos celebrados desde su apertura, siempre con hueco para músicos emergentes.'},
 ];
 
 // ========================================================================
@@ -1384,7 +1423,304 @@ const bands = [
    bio:'Banda valenciana que rinde homenaje al legado musical de New Orleans, el afrobeat centroafricano y el soul ácido.',
    last:'Mar 2024 · 25 aniversario Tulsa Café (16 Toneladas)',
    links:[{label:'Fuente', url:'https://verlanga.com/valencia/tulsa-cafe-la-piedra-angular-del-barrio-de-benimaclet-cumple-25-anos/'}]},
+  {name:'The Zippy Zappers', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'16 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'La Banda Criminal', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'16 May · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Rafa Navarro', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'16 May · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'La banda de Luca Torelli', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'20 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'La navaja de Ockham', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Dic / 14 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Existencia', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Dic / 24 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Salida a Orion', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Dic / 24 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Desfogue', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Dic / 14 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Cimarrones', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Dic · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'TDN', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Dic / 14 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Clara y Los Espesos', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'24 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Party Sons', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'24 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Boom Boom', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'18 Abr · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Delalia RH', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'13 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Rekaída', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'13 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Vintage', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'13 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Algorhythm y Blues', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'13 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Las perras del desierto', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'13 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Toni Ricón & His Rhythm Guitar', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'19 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'The Wanderers', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'22 May · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Monkey Mind', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'14 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Radio Vintage', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Hanzo', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Inviktus', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Seven Waters', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Guateque Caníbal', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Jun / 17 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Los Bonitos Redford', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Jun · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Machapes', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Jun / 17 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Octopus Rock', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'17 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Per Versio', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'31 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Tiroteo', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'31 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'D.E.P (Dejadnos en Paz)', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'31 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Umbrielle', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'31 Ene · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Loonies & Martis', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'28 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Divinos Canallas', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'28 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Arrancacorazones', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'28 Feb · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Jesús Brisa', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'27 Jun 2026 · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Simulakro', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'11 Abr · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'TDH', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'11 Abr · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Arrels', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Calaba', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Esbarzer', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'7 Mar · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'NB Rock', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'18 Jul · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Relevo', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'18 Jul · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Distorsionados', styles:['Rock'], venue:'rockmuseum', verified:true,
+   bio:'Banda del cartel de directos del Rock Museum de Massanassa, confirmada por cartel real de la sala.',
+   last:'18 Jul · Rock Museum',
+   links:[{label:'Sala', url:'https://www.facebook.com/rockmuseumbar/'}]},
+  {name:'Sva-ters', styles:['Rock','Ska'], venue:'vlc', verified:true,
+   bio:'Grupo de música en valenciano de Alcàsser (l\'Horta Sud), mezcla de rock clásico, ska, jazz, rumba y reggae, con letras de tono humorístico y reivindicativo. 13 miembros.',
+   last:'1998-presente (27 años activos)',
+   links:[{label:'Last.fm', url:'https://www.last.fm/es/music/Sva-ters'}]},
+  {name:'Cachorro', styles:['Pop'], venue:'vlc', verified:true,
+   bio:'Power pop y sunshine pop de Román Peiró (Los Picamato, The Clantons), con ecos de The Only Ones o Burning.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://cachorrosur.bandcamp.com/album/ep-1'}]},
+  {name:'Calivvla', styles:['Post-pop'], venue:'vlc', verified:true,
+   bio:'Post-pop con aires de himnos oscuros y melodías contagiosas.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://calivvla.bandcamp.com/'}]},
+  {name:'Capricornio Uno', styles:['Shoegaze'], venue:'vlc', verified:true,
+   bio:'Dúo (antes Pink Frost) con shoegaze y electrónica de base pop espacial.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://www.instagram.com/capricornio_uno1/'}]},
+  {name:'Carlota', styles:['Pop'], venue:'vlc', verified:true,
+   bio:'Pop lofi / bedroom pop en la estela de Nosoträsh o Los Fresones Rebeldes.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://www.instagram.com/dilocarlota/'}]},
+  {name:'Hit Emocional', styles:['Punk'], venue:'vlc', verified:true,
+   bio:'Pop acelerado y punk melódico, evolución de Burning Chichi.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://hitemocional.bandcamp.com/'}]},
+  {name:'Lisasinson', styles:['Punk pop'], venue:'vlc', verified:true,
+   bio:'Punk pop nacido en Bellas Artes de València, single editado por el sello Elefant.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://www.instagram.com/lisasinsonm/'}]},
+  {name:'Mausoleo', styles:['Post-punk'], venue:'vlc', verified:true,
+   bio:'Post-punk gótico con integrantes de Acapvlco y Los Bikini Girls; EP en Discodrome Records.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://mausoleovlc.bandcamp.com/'}]},
+  {name:'Papada', styles:['Funk'], venue:'vlc', verified:true,
+   bio:'Electrónica narcótica con ritmos funk y voces de tradición soul.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://www.instagram.com/papadaband/'}]},
+  {name:'Semana Santa', styles:['Post-punk'], venue:'vlc', verified:true,
+   bio:'Post-punk siniestro con influencia de Joy Division y Parálisis Permanente.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://semanasantisima.bandcamp.com/'}]},
+  {name:'Triste y Gorda', styles:['Pop'], venue:'vlc', verified:true,
+   bio:'Proyecto de Lourdes Casany (Polonio, Wallace, Sempere), pop delicado casi chamber pop.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://tristeygorda.bandcamp.com/'}]},
+  {name:'Ventura', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Pop de guitarras potentes y rock melódico, con Judit Casado y Luis Martínez (Euro-Trash Girl).',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://venturaoficial.bandcamp.com/'}]},
+  {name:'Zaidía', styles:['Rock'], venue:'vlc', verified:true,
+   bio:'Rock and roll urbano con raíz blues y punk, deudores de Extremoduro.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://zaidia.bandcamp.com/'}]},
+  {name:'Zapoi', styles:['Power pop'], venue:'vlc', verified:true,
+   bio:'Power pop luminoso al estilo Teenage Fanclub.',
+   last:'2019 · Verlanga',
+   links:[{label:'Fuente', url:'https://zapoi.bandcamp.com/releases'}]},
 ];
+
+// ---- Eventos: semilla manual (Rock City, revisada a mano) + los que lleguen de Firestore ----
+const seedEvents = [
+  {title:'Pestilence + Enbor Arnasa', venueName:'Rock City', date:'2026-09-04', url:'https://www.rockcity.es/eventos/pestilence-enbor-arnasa-en-valencia-rock-city/'},
+  {title:'Wicked Metal Fest VII', venueName:'Rock City', date:'2026-09-11', url:'https://www.rockcity.es/eventos/wicked-metal-fest-vii/'},
+  {title:'Cuatro Pesos de Propina + La Fulla', venueName:'Rock City', date:'2026-09-18', url:'https://www.rockcity.es/eventos/cuatro-pesos-de-propina-la-fulla-en-valencia-rock-city/'},
+  {title:'El Altar Del Holocausto', venueName:'Rock City', date:'2026-09-19', url:'https://www.rockcity.es/eventos/el-altar-del-holocausto-en-valencia-rock-city-3/'},
+  {title:'Nuevos Vicios + Oslo Ovnies (Directos Vibra Mahou)', venueName:'Rock City', date:'2026-09-26', url:'https://www.rockcity.es/eventos/nuevos-vicios-oslo-ovnies-en-valencia-directos-vibra-mahou/'},
+  {title:'Hora Zulu + Stereozone', venueName:'Rock City', date:'2026-10-02', url:'https://www.rockcity.es/eventos/hora-zulu-stereozone-en-valencia-rock-city/'},
+  {title:'Cinema Stereo', venueName:'Loco Club', date:'2026-10-28', url:'https://www.visitvalencia.com/agenda-valencia/conciertos-en-loco-club-la-sala-mas-eclectica-de-valencia'},
+  {title:'Circuit A-Banda: RATA', venueName:'Loco Club', date:'2026-11-13', url:'https://www.visitvalencia.com/agenda-valencia/conciertos-en-loco-club-la-sala-mas-eclectica-de-valencia'},
+];
+let dynamicEvents = [];
+function allEvents(){ return seedEvents.concat(dynamicEvents); }
+
+const MESES = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'];
+function renderEvents(){
+  const list = document.getElementById('eventsList');
+  const today = new Date(); today.setHours(0,0,0,0);
+  const upcoming = allEvents()
+    .filter(e=> new Date(e.date+'T00:00:00') >= today)
+    .sort((a,b)=> a.date.localeCompare(b.date));
+  document.getElementById('eventsCount').textContent = upcoming.length + ' evento' + (upcoming.length===1?'':'s');
+  document.getElementById('eventsEmpty').style.display = upcoming.length ? 'none' : 'block';
+  list.innerHTML = upcoming.map(e=>{
+    const d = new Date(e.date+'T00:00:00');
+    return `<div class="event-row">
+      <div class="event-date"><span class="day">${d.getDate()}</span><span class="mon">${MESES[d.getMonth()]}</span></div>
+      <div class="event-body">
+        <h3>${escapeHtml(e.title)}</h3>
+        <div class="evenue">${escapeHtml(e.venueName)}</div>
+        ${e.url ? `<a class="linkbtn" href="${escapeHtml(e.url)}" target="_blank" rel="noopener">Ver evento ↗</a>` : ''}
+      </div>
+    </div>`;
+  }).join('');
+}
+if(db){
+  db.collection('eventos').onSnapshot(snap=>{
+    dynamicEvents = [];
+    snap.forEach(doc=>{
+      const d = doc.data();
+      if(d.title && d.date) dynamicEvents.push({title:d.title, venueName:d.venueName||'', date:d.date, url:d.url||''});
+    });
+    renderEvents();
+  }, err=>console.warn('Eventos: Firestore no disponible', err));
+}
+
+document.getElementById('tabBtnBands').addEventListener('click', ()=>{
+  document.getElementById('tabBands').style.display='block';
+  document.getElementById('tabEvents').style.display='none';
+  document.getElementById('tabBtnBands').classList.add('active');
+  document.getElementById('tabBtnEvents').classList.remove('active');
+});
+document.getElementById('tabBtnEvents').addEventListener('click', ()=>{
+  document.getElementById('tabBands').style.display='none';
+  document.getElementById('tabEvents').style.display='block';
+  document.getElementById('tabBtnEvents').classList.add('active');
+  document.getElementById('tabBtnBands').classList.remove('active');
+  renderEvents();
+  if(map) setTimeout(()=>map.invalidateSize(), 50);
+});
 
 const styles = [...new Set(bands.flatMap(b=>b.styles))].sort();
 let activeStyle = null, activeVenue = null;
@@ -1410,12 +1746,27 @@ document.querySelectorAll('.legend-btn').forEach(btn=>{
   });
 });
 
-const map = L.map('leafletMap', {zoomControl:true, minZoom:9, maxZoom:16}).setView([39.47, -0.38], 12);
+const map = L.map('leafletMap', {zoomControl:false, minZoom:9, maxZoom:16}).setView([39.47, -0.38], 12);
+L.control.zoom({position:'bottomright'}).addTo(map);
 L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
   attribution: '&copy; OpenStreetMap &copy; CARTO',
   maxZoom: 19
 }).addTo(map);
-const markerLayer = {};
+const clusterGroup = L.markerClusterGroup({
+  maxClusterRadius: 50,
+  spiderfyOnMaxZoom: true,
+  showCoverageOnHover: false,
+  iconCreateFunction: function(cluster){
+    const children = cluster.getAllChildMarkers();
+    const totalBands = children.reduce((sum,m)=> sum + (m.bandCount||0), 0);
+    const size = totalBands > 60 ? 52 : totalBands > 20 ? 44 : 36;
+    return L.divIcon({
+      html: `<div class="cluster-pin" style="width:${size}px;height:${size}px;">${totalBands}</div>`,
+      className: '', iconSize: [size, size]
+    });
+  }
+});
+map.addLayer(clusterGroup);
 
 function renderStylePills(){
   const sf = document.getElementById('styleFilters');
@@ -1427,8 +1778,7 @@ function renderStylePills(){
 }
 
 function renderMap(){
-  Object.values(markerLayer).forEach(m=>map.removeLayer(m));
-  for(const k in markerLayer) delete markerLayer[k];
+  clusterGroup.clearLayers();
   venues.forEach(v=>{
     if(!visibleTypes[v.type]) return;
     const n = allBands().filter(b=>b.venue===v.id).length;
@@ -1442,14 +1792,15 @@ function renderMap(){
       weight: 1,
       fillColor: matches ? color : getCssVar('--concrete-line'),
       fillOpacity: 0.9
-    }).addTo(map);
+    });
+    marker.bandCount = n;
     marker.bindTooltip(`<span class="map-pin-label">${v.name} (${n})</span>`, {permanent:true, direction:'top', offset:[0,-r/2.4], className:'venue-tooltip'});
     marker.on('click', ()=>{
       activeVenue = activeVenue===v.id ? null : v.id;
       showVenueInfo();
       render();
     });
-    markerLayer[v.id] = marker;
+    clusterGroup.addLayer(marker);
   });
 }
 function getCssVar(name){ return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
